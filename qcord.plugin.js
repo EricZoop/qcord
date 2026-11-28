@@ -3,7 +3,7 @@
  * @author Eric, Arsh, Yasser
  * @authorId 215269534540496896
  * @version 3.0.0
- * @description ML-KEM encrypted messages with independent automatic modes, Discord Markdown, and a compact visual walkthrough.
+ * @description Post-quantum encryption and signatures for Discord DMs, with interactive ML-KEM and ML-DSA walkthroughs.
  * @invite GSdMfMBW5g
  * @source https://github.com/EricZoop/qcord
  */
