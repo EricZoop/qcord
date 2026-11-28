@@ -43,6 +43,7 @@
 .qc-panel .qc-message-input:focus { border-color: var(--qc-line); outline: 0; outline-offset: 0; box-shadow: none; }
 .qc-panel button:focus-visible, .qc-switch:focus-visible .qc-switch-track > span { transition: none; }
 .qc-panel .qc-primary { background: #21668d; border-color: #3b87b0; color: #f1f3f5; font-weight: 600; }
+.qc-panel .qc-add-recipient { background: #e7c65f; border-color: #f3d77f; color: #251b08; font-weight: 600; }
 .qc-panel .qc-danger { background: #a93643; border-color: #d4596666; color: #fff; }
 .qc-panel .qc-quiet { border-color: transparent; background: transparent; color: var(--qc-muted); }
 .qc-panel .qc-action { align-self: flex-start; color: #f1f3f5; background: #488faf20; border-color: #488faf75; padding: 10px 14px; font-weight: 500; }
@@ -154,11 +155,22 @@
 .qc-contact-card strong { font-size: 12px; font-weight: 500; }
 .qc-contact-card small { margin-top: 2px; font-size: 10px; }
 .qc-contact-detail { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 18px; padding-top: 4px; min-width: 0; }
-.qc-person { display: flex; align-items: center; gap: 10px; }
+.qc-contact-actions, .qc-key-pair-actions { justify-content: flex-end; }
+.qc-clear-contact { margin-inline-end: auto; }
+.qc-panel .qc-fingerprint { background: #2b6a6d; color: #fff; }
+.qc-fingerprint-icons { display: inline-flex; }
+.qc-fingerprint svg { width: 16px; height: 16px; }
+.qc-fingerprint-icons > svg:last-child { display: none; }
+.qc-fingerprint:is(:hover, :focus-visible):not(:disabled) .qc-fingerprint-icons > svg:first-child { display: none; }
+.qc-fingerprint:is(:hover, :focus-visible):not(:disabled) .qc-fingerprint-icons > svg:last-child { display: block; }
+.qc-person, .qc-person-identity { display: flex; align-items: center; gap: 10px; }
+.qc-person { flex-wrap: wrap; }
+.qc-person > .qc-key-pair-actions { margin-inline-start: auto; }
 .qc-person h3 { font-size: 15px; }
 .qc-person p { font-size: 11px; }
 .qc-my-keys { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.qc-my-keys h3 { font-size: 14px; }
+.qc-my-keys h3, .qc-contact-detail .qc-key-field label > span { font-size: 14px; }
+.qc-contact-detail .qc-key-field label > span { color: var(--qc-text); font-weight: 600; line-height: 1.35; letter-spacing: -.015em; }
 .qc-my-keys p { font-size: 11px; line-height: 1.6; }
 .qc-keygen > section { display: grid; gap: 6px; margin-top: 10px; }
 .qc-keygen small, .qc-keygen li::marker { color: var(--qc-muted); }
@@ -179,6 +191,7 @@
 .qc-plaintext { flex: 1; min-height: 0; margin: 0; overflow: auto; padding: 16px; background: #0002; border: 1px solid var(--qc-line); border-radius: 8px; }
 .qcord-button { display: inline-flex; justify-content: center; align-items: center; width: 34px; height: 34px; background: transparent; border: 0; padding: 6px; border-radius: 7px; color: var(--interactive-normal, #a4aab4); cursor: pointer; }
 .qcord-button svg { width: 21px; height: 21px; fill: currentColor; }
+.qcord-button:hover { color: #fff; }
 .qcord-button.qcord-decrypt-enabled { color: #fff; background: #286a91; box-shadow: inset 0 0 0 1px #65abd085, 0 0 9px #488faf35; }
 .qcord-button:focus-visible { outline: 2px solid #488faf; outline-offset: 2px; }
 [class*="channelTextArea"].qcord-encrypt-enabled { border-radius: 9px; background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); box-shadow: inset 0 0 0 1px #488faf60; outline: 1px solid #488faf; outline-offset: -1px; }
@@ -197,6 +210,8 @@
 @media (hover: hover) and (pointer: fine) {
     .qc-panel button:hover:not(:disabled) { border-color: #ffffff25; background-color: #2a2a2a; }
     .qc-panel .qc-primary:hover:not(:disabled) { background: #2a789f; border-color: #599fbe; }
+    .qc-panel .qc-add-recipient:hover:not(:disabled) { background: #f3d77f; border-color: #ffe49a; }
+    .qc-panel .qc-fingerprint:hover:not(:disabled) { background: #2b6a6d; }
     .qc-panel .qc-danger:hover:not(:disabled) { background: #b53f4d; }
     .qcord-download:hover { background: #ffffff0b; color: #dee8ee; }
 }
@@ -281,7 +296,7 @@
 .qc-public-keys textarea { height: 132px; }
 .qc-my-keys > *, .qc-key-field { flex-shrink: 0; }
 .qc-my-keys button, .qc-contact-sidebar > button { align-self: flex-start; }
-.qc-key-footer { display: flex; justify-content: space-between; gap: 8px; }
+.qc-key-footer { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .qc-key-mode { display: flex; }
 .qc-key-toolbar button { flex: 0 0 auto; }
 .qc-equation, .qc-math, .qc-compression strong, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }

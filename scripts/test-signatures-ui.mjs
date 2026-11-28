@@ -28,11 +28,14 @@ try {
     await viewer.getByLabel("Saved public signature key", {exact: true}).waitFor();
     assert.equal(await viewer.getByRole("link", {name: "Download .qcord"}).count(), 1);
     assert.deepEqual(await viewer.locator(".qc-signature-parts > div span").allTextContents(), ["32 bytes", "1920 bytes · 6 polynomials"]);
+    assert.match(await viewer.locator(".qc-signature-math").textContent(), /μ = H\(tr ∥ M′, 64\)/);
     await page.screenshot({path: ".tools/ui/17-signature-key.png"});
     await viewer.getByRole("button", {name: "Next", exact: true}).click();
     assert.match(await viewer.locator(".qc-explanation").innerText(), /Apply the hints to recover the original commitment’s high bits/);
     assert.match(await viewer.locator(".qc-signature-math").textContent(), /SampleInBall expands c̃ with SHAKE256.*49 distinct positions/);
     assert.match(await viewer.locator(".qc-signature-math").textContent(), /Az − ct = Ay − cs₂/);
+    assert.match(await viewer.locator(".qc-explanation").innerText(), /temporary vector.*hides? the secret|temporary vector.*to hide the secret/);
+    assert.match(await viewer.locator(".qc-signature-math").textContent(), /y = ExpandMask\(ρ″, κ\)/);
     assert.match(await viewer.locator(".qc-polynomial figcaption").innerText(), /w′₁\[0\]/);
     await viewer.getByRole("button", {name: "w′₁[5]", exact: true}).click();
     assert.match(await viewer.locator(".qc-polynomial figcaption").innerText(), /w′₁\[5\]/);
@@ -49,6 +52,7 @@ try {
     assert.equal(await viewer.locator('.qc-file-link svg').getAttribute('stroke'), 'currentColor');
     assert.equal(await viewer.getByText(/lecture|slides/i).count(), 0);
     assert.match(await viewer.locator(".qc-explanation").innerText(), /c̃′ = H\(μ ∥ w₁Encode\(w′₁\), λ\/4\)/);
+    assert.match(await viewer.locator(".qc-explanation").innerText(), /ML-DSA-65, λ = 192, so SHAKE256 returns 48 bytes/);
     await page.setViewportSize({width: 1366, height: 768});
     assert.ok(await viewer.evaluate(el => el.scrollHeight <= el.clientHeight + 2));
     await page.screenshot({path: ".tools/ui/19-signature-verified.png"});

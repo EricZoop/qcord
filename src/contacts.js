@@ -1,11 +1,14 @@
 "use strict";
 
 const {PQC} = require("./pqc");
+const {sha3_256} = require("@noble/hashes/sha3.js");
 const {parameters, PARAMETER_SETS} = require("./parameters");
 const DSA = require("./mldsa");
 const config = require("./config");
 const dismissOnBackdrop = require("./dialog");
 const raw = key => Buffer.from(key.bytes).toString("base64");
+// Both parameter sets are encoded by the fixed lengths of their raw public keys.
+const fingerprint = (encaps, signature) => Buffer.from(sha3_256(Buffer.concat([encaps, Buffer.from(signature, "base64")]))).toString("hex");
 const kemSchemes = Object.keys(PARAMETER_SETS);
 const nextMode = (schemes, current) => schemes[(schemes.indexOf(current) + 1) % schemes.length];
 function keyMode(text, detect) {
@@ -17,6 +20,7 @@ function keyMode(text, detect) {
 module.exports = function createContacts(R, ui) {
     const {h, button, field, p, formula, Icon, Avatar} = ui;
     const saveLabel = (label = "Save") => h(R.Fragment, null, h(Icon, {name: "save"}), label);
+    const clearLabel = label => h(R.Fragment, null, h(Icon, {name: "trash"}), label);
     return function Contacts({plugin, channel, view = "contacts", onSelect, onChanged, onSignatureModeChanged, onClose}) {
         const [level, setLevel] = R.useState(() => config.load("active_kem"));
         const [signatureLevel, setSignatureLevel] = R.useState(() => config.load("active_dsa"));
@@ -36,6 +40,7 @@ module.exports = function createContacts(R, ui) {
         const copyTimers = R.useRef({});
         const dialog = R.useRef(null), alive = R.useRef(true), pending = R.useRef(false);
         const row = rows.find(r => r.channel_id === selected);
+        const contactSaved = !!row && keyText === row.public_encaps && signatureText === (row.public_signature || "");
         const contact = id => { try { return {id, userId: rows.find(r => r.channel_id === id)?.user_id || plugin.getDirectPartner(id).userId}; } catch { return null; } };
         const selectedContact = contact(selected), profile = selectedContact && plugin.getPartnerProfile(selectedContact.userId);
         const channelIds = [...new Set([...rows.map(r => r.channel_id), selected].filter(Boolean))];
@@ -74,9 +79,12 @@ module.exports = function createContacts(R, ui) {
             try { await task(); } catch (e) { if (alive.current) setError(e.message); }
             finally { pending.current = false; if (alive.current) setBusy(false); }
         }
-        function copyButton(key, getValue, {className = "", ...props} = {}) {
+        function copyButton(key, getValue, {className = "", fingerprintIcon = false, ...props} = {}) {
             const id = `${ownKeys?.scheme}:${ownSignature?.scheme}:${key}`;
-            return button(h(R.Fragment, null, h(Icon, {name: copied[id] ? "check" : "copy"}), "Copy"), () => run(async () => {
+            const icon = copied[id] ? h(Icon, {name: "check"}) : fingerprintIcon
+                ? h("span", {className: "qc-fingerprint-icons", "aria-hidden": true}, h(Icon, {name: "fingerprint"}), h(Icon, {name: "copy"}))
+                : h(Icon, {name: "copy"});
+            return button(h(R.Fragment, null, icon, fingerprintIcon ? "Fingerprint" : "Copy"), () => run(async () => {
                 await navigator.clipboard.writeText(getValue());
                 if (!alive.current) return;
                 clearTimeout(copyTimers.current[id]);
@@ -85,8 +93,12 @@ module.exports = function createContacts(R, ui) {
                     delete copyTimers.current[id];
                     setCopied(current => ({...current, [id]: false}));
                 }, 1000);
-            }), {className: `qc-quiet qc-copy-key ${className}`, ...props});
+            }), {className: fingerprintIcon ? "qc-fingerprint" : `qc-quiet qc-copy-key ${className}`, ...props});
         }
+        const copyFingerprint = (key, getValue, disabled) => copyButton(key, getValue, {
+            fingerprintIcon: true, disabled: busy || disabled,
+            title: "Copy SHA3-256(public_encaps || public_signature)"
+        });
         return h("dialog", {ref: dialog, className: "qcord-dialog qc-contacts-dialog", "aria-label": tab === "keys" ? "Your keys" : "Contacts", onClose},
             h("div", {className: "qc-panel qc-contacts"},
                 h("header", {className: "qc-contact-header"}, h("h3", {className: "qc-panel-title"}, h(Icon, {name: tab === "keys" ? "keys" : "contacts"}), tab === "keys" ? "Your keys" : "Contacts"),
@@ -99,8 +111,16 @@ module.exports = function createContacts(R, ui) {
                             return button(h(R.Fragment, null, h(Avatar, {profile: u}), h("span", null, h("strong", null, u.displayName), h("small", null, u.username))), () => { setSelected(c.id); }, {key: c.id, className: "qc-contact-card", "aria-pressed": selected === c.id});
                         }))),
                     h("section", {className: "qc-contact-detail"}, profile ? h(R.Fragment, null,
-                        h("div", {className: "qc-person"}, h(Avatar, {profile}), h("div", null, h("h3", null, profile.displayName), p(profile.username))),
-                        h("div", {className: "qc-public-keys"}, h("div", {className: "qc-key-field"}, field("Recipient public key", h("textarea", {rows: 5, value: keyText, disabled: busy, "aria-describedby": "qc-contact-kem-mode", placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: e => {
+                        h("div", {className: "qc-person"},
+                            h("div", {className: "qc-person-identity"}, h(Avatar, {profile}), h("div", null, h("h3", null, profile.displayName), p(profile.username))),
+                            h("div", {className: "qc-row qc-key-pair-actions"},
+                                copyFingerprint(`contact:${selected}`, () => fingerprint(PQC.createPublicKey(row.public_encaps).bytes, row.public_signature), !contactSaved || !row?.public_signature),
+                                button(saveLabel(contactSaved ? "Saved" : "Save"), () => run(async () => {
+                                    const publicKey = PQC.createPublicKey(keyText);
+                                    plugin.saveRecipients(selected, [{user_id: selectedContact.userId, public_encaps: raw(publicKey), public_signature: signatureText}], publicKey.asymmetricKeyType);
+                                    setRows(plugin.getSavedPartners()); setKeyText(raw(publicKey)); onChanged(); setNotice("Recipient key saved.");
+                                }), {className: "qc-primary", disabled: busy || !keyText.trim() || contactSaved}))),
+                        h("div", {className: "qc-public-keys"}, h("div", {className: "qc-key-field"}, field("Recipient encapsulation key", h("textarea", {rows: 5, value: keyText, disabled: busy, "aria-describedby": "qc-contact-kem-mode", placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: e => {
                             const value = e.target.value;
                             try {
                                 const bundle = JSON.parse(value);
@@ -112,13 +132,9 @@ module.exports = function createContacts(R, ui) {
                         }})), h("small", {id: "qc-contact-kem-mode", className: "qc-muted"}, contactKem)),
                         h("div", {className: "qc-key-field"}, field("Public signature key", h("textarea", {rows: 3, value: signatureText, disabled: busy, "aria-describedby": "qc-contact-dsa-mode", placeholder: "Paste their ML-DSA public signature key (optional)", onChange: e => setSignatureText(e.target.value)})),
                             h("small", {id: "qc-contact-dsa-mode", className: "qc-muted"}, contactDsa))),
-                        h("div", {className: "qc-row"}, button(saveLabel(row && keyText === row.public_encaps && signatureText === (row.public_signature || "") ? "Saved" : "Save"), () => run(async () => {
-                            const publicKey = PQC.createPublicKey(keyText);
-                            plugin.saveRecipients(selected, [{user_id: selectedContact.userId, public_encaps: raw(publicKey), public_signature: signatureText}], publicKey.asymmetricKeyType);
-                            setRows(plugin.getSavedPartners()); setKeyText(raw(publicKey)); onChanged(); setNotice("Recipient key saved.");
-                        }), {className: "qc-primary", disabled: busy || !keyText.trim() || (keyText === row?.public_encaps && signatureText === (row?.public_signature || ""))}),
-                        button("Select", () => { onSelect(selected); dialog.current.close(); }, {disabled: busy || !row, className: "qc-action"}),
-                        row && button("Clear", () => { plugin.removePartner(selected, row.key_algorithm); setRows(plugin.getSavedPartners()); setKeyText(""); onChanged(); }, {className: "qc-quiet", disabled: busy}))) : p("Open a one-to-one DM to save a recipient."))) :
+                        h("div", {className: "qc-row qc-contact-actions"},
+                        row && button(clearLabel("Clear"), () => { plugin.removePartner(selected, row.key_algorithm); setRows(plugin.getSavedPartners()); setKeyText(""); onChanged(); }, {className: "qc-danger qc-clear-contact", disabled: busy}),
+                        button("Select", () => { onSelect(selected); dialog.current.close(); }, {disabled: busy || !row, className: "qc-action"}))) : p("Open a one-to-one DM to save a recipient."))) :
                 h("section", {className: "qc-my-keys"},
                     h("div", {className: "qc-public-keys qc-key-toolbar"},
                         h("div", {className: "qc-key-mode"}, button(keyParams.label, () => {
@@ -134,6 +150,14 @@ module.exports = function createContacts(R, ui) {
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Public signature key"), copyButton("pk", () => ownSignature.public_signature, {disabled: !ownSignature || busy})),
                         h("textarea", {"aria-label": "Public signature key", readOnly: true, rows: 3, value: ownSignature?.public_signature || "Generating signature key…"}))),
+                    !confirmReset && h("div", {className: "qc-row qc-key-pair-actions"},
+                        copyFingerprint("own", () => fingerprint(ownKeys.publicKey.bytes, ownSignature.public_signature), !ownKeys || !ownSignature),
+                        button(saveLabel(), () => run(async () => {
+                            await plugin.applyKeyModes(level, signatureLevel);
+                            if (signatureLevel !== activeDsa) onSignatureModeChanged();
+                            if (!alive.current) return;
+                            setRevealed(false); setSignatureRevealed(false); setNotice("Key modes saved.");
+                        }), {className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || (level === activeKem && signatureLevel === activeDsa)})),
                     h("div", {className: "qc-public-keys qc-private-keys"},
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Private decapsulation key"), h("div", {className: "qc-key-actions"},
@@ -167,14 +191,8 @@ module.exports = function createContacts(R, ui) {
                                 h("li", null, p("Share ρ and t₁ as the verification key. The private signing key keeps s₁, s₂ and t₀, along with ρ, a secret seed K for signing, and the public key hash tr."))))),
                     h("div", {className: "qc-reset-area qc-key-footer"}, confirmReset ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset"},
                         h("strong", null, "Reset keys and clear config?"), p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
-                        h("div", {className: "qc-row"}, button("Cancel", () => setConfirmReset(false), {disabled: busy}), button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
-                        button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Clear config & reset key"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}),
-                        !confirmReset && button(saveLabel(), () => run(async () => {
-                            await plugin.applyKeyModes(level, signatureLevel);
-                            if (signatureLevel !== activeDsa) onSignatureModeChanged();
-                            if (!alive.current) return;
-                            setRevealed(false); setSignatureRevealed(false); setNotice("Key modes saved.");
-                        }), {className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || (level === activeKem && signatureLevel === activeDsa)}))),
+                        h("div", {className: "qc-row"}, button("Cancel", () => setConfirmReset(false), {disabled: busy}), button(clearLabel("Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
+                        button(clearLabel("Clear config"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}))),
                 (error || notice || busy) && h("div", {className: "qc-feedback"}, h("div", {role: "alert", className: "qc-error"}, error), h("div", {role: "status"}, busy ? "Working…" : notice))));
     };
 };

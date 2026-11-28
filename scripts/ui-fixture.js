@@ -20,13 +20,17 @@ const markdown = {reactParserFor() {}, parse: text => {
 const actions = {sendMessage: async (id, message) => { state.sent.push({id,message}); return {shouldClear:true}; }, editMessage() {}};
 const patches=[];
 const channels = {"100":{type:1,recipients:["2"]},"200":{type:1,recipients:["3"]}};
+const users = {
+    "2": {globalName: "James Bond", username: "double_0_seven", photo: "/demo/james.png", kem: "ml-kem-768", dsa: "ml-dsa-65"},
+    "3": {globalName: "Le Chiffre", username: "the-cipher", photo: "/demo/le_chiffre.png", kem: "ml-kem-1024", dsa: "ml-dsa-87"}
+};
 globalThis.BdApi = {
     React, ReactDOM: {createRoot},
     Data: {load: (_,key) => structuredClone(data[key]),save: (_,key,value) => {data[key]=structuredClone(value);},delete: (_,key) => {delete data[key];}},
     DOM: {addStyle: (_,text) => {const el=document.createElement("style");el.textContent=text;document.head.append(el);},removeStyle(){}},
     Webpack: {
         getByKeys: key => key==="parse"?markdown:key==="markup"?{markup:"discord-markup-fixture"}:key==="sendMessage"?actions:key==="addFiles"?{addFiles: async item=>{state.staged.push(item);}}:null,
-        getStore: name => ({SelectedChannelStore:{getChannelId:()=>state.channel},ChannelStore:{getChannel:id=>channels[id]},MessageStore:{getMessage:(_,id)=>({author:{id:messageAuthors.get(id)}})},UserStore:{getCurrentUser:()=>({id:"1"}),getUser:id=>({username:id==="2"?"maya":"alex",globalName:id==="2"?"Maya":"Alex",avatar:"a_abcdef"})}})[name]
+        getStore: name => ({SelectedChannelStore:{getChannelId:()=>state.channel},ChannelStore:{getChannel:id=>channels[id]},MessageStore:{getMessage:(_,id)=>({author:{id:messageAuthors.get(id)}})},UserStore:{getCurrentUser:()=>({id:"1"}),getUser:id=>users[id]}})[name]
     },
     UI: {showToast:text=>state.notices.push(text),showConfirmationModal:(_,__,options)=>options.onConfirm?.()},
     Logger: {warn:()=>{}}
@@ -39,7 +43,10 @@ BdApi.Net = {fetch: async (url, options) => {
     if (item.wait) await item.wait;
     return {ok:true, headers:{get:()=>String(item.size ?? new TextEncoder().encode(item.wire).length)}, text:async()=>item.wire};
 }};
-const plugin=new Qcord();plugin.start();
+const plugin=new Qcord();
+const getPartnerProfile = plugin.getPartnerProfile.bind(plugin);
+plugin.getPartnerProfile = id => ({...getPartnerProfile(id), avatar: users[id]?.photo ?? null});
+plugin.start();
 const prepare=plugin.prepareEncapsulation.bind(plugin);
 plugin.prepareEncapsulation=(...args)=>{state.encapsulations++;return prepare(...args);};
 const chat=document.createElement("div");chat.id="qcord-test-chat";document.body.append(chat);
@@ -51,9 +58,10 @@ const observer=new MutationObserver(records=>{for(const record of records)plugin
 function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId}={}) {
     url ||= `https://cdn.discordapp.com/attachments/${channel}/${id}/message.qcord?ex=fixture`;
     if (!authorId) {
+        const recipientId = channels[channel]?.recipients[0] || "2";
         try { const file=JSON.parse(wire), scheme=DSA.schemeOf(file.signature_sigma), own=data.dsa_set[scheme]?.public_signature;
-            authorId = own && PQC.verify(DSA.encodeSignature(file.signature_sigma,scheme),packet.signaturePayload(file),own,scheme) ? "1" : "2";
-        } catch { authorId="2"; }
+            authorId = own && PQC.verify(DSA.encodeSignature(file.signature_sigma,scheme),packet.signaturePayload(file),own,scheme) ? "1" : recipientId;
+        } catch { authorId=recipientId; }
     }
     messageAuthors.set(id,authorId);
     const item={wire,size};
@@ -61,7 +69,7 @@ function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId
     downloads.set(url,item);
     const message=document.createElement("li");message.id=`chat-messages-${channel}-${id}`;
     const contents=document.createElement("div");contents.className="contents_fixture";
-    const heading=document.createElement("h3");heading.className="header_fixture";heading.textContent="Maya  4:44 PM";
+    const heading=document.createElement("h3");heading.className="header_fixture";heading.textContent=`${users[authorId]?.globalName || "You"}  4:44 PM`;
     const slot=document.createElement("div");slot.id=`message-content-${id}`;slot.className="messageContent_fixture";contents.append(heading,slot);message.append(contents);
     const accessories=document.createElement("div");accessories.className="accessories_fixture";message.append(accessories);
     const card=document.createElement("div");card.className="mosaicItem_fixture";
@@ -69,18 +77,37 @@ function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId
     card.append(link);accessories.append(card);chat.append(message);
     return url;
 }
-const contact=await PQC.generateKeyPair("ml-kem-768");
-const contactSignature = await PQC.generateSignatureKeys("ml-dsa-65");
-for(const [id,user] of [["100","2"],["200","3"]])plugin.saveRecipients(id,[{user_id:user,public_encaps:Buffer.from(contact.publicKey.bytes).toString("base64"),public_signature:Buffer.from(contactSignature.publicKey).toString("base64")}]);
-window.qcordTest={plugin,state,actions,data,addAttachment,releaseDownload:url=>downloads.get(url)?.release?.(),incomingWire:async text=>{
+const demoContacts = {};
+const base64 = bytes => Buffer.from(bytes).toString("base64");
+function saveDemoContact(channel) {
+    const {user, publicKeys} = demoContacts[channel];
+    plugin.saveRecipients(channel, [publicKeys], user.kem);
+}
+for (const [channel, {recipients: [userId]}] of Object.entries(channels)) {
+    const user = users[userId];
+    const kemKeys = await PQC.generateKeyPair(user.kem);
+    const signatureKeys = await PQC.generateSignatureKeys(user.dsa);
+    const publicKeys = {user_id: userId, public_encaps: base64(kemKeys.publicKey.bytes), public_signature: base64(signatureKeys.publicKey)};
+    demoContacts[channel] = {user, publicKeys, kemKeys, signatureKeys};
+    saveDemoContact(channel);
+}
+window.qcordTest={plugin,state,actions,data,addAttachment,releaseDownload:url=>downloads.get(url)?.release?.(),incomingWire:async (text, channel = state.channel)=>{
+    const {user, signatureKeys} = demoContacts[channel];
     const keys=await plugin.generateKeys();
     const result=await PQC.encapsulate(keys.publicKey);
-    try {const file=packet.fromCiphertext(result.ciphertext,keys.scheme);file.encrypted_message=message.seal(text,result.sharedKey,file);file.signature_sigma=DSA.decodeSignature(PQC.sign(packet.signaturePayload(file),Buffer.from(contactSignature.privateKey).toString("base64"),"ml-dsa-65"),"ml-dsa-65");return packet.stringify(file);}
+    try {
+        const file = packet.fromCiphertext(result.ciphertext, keys.scheme);
+        file.encrypted_message = message.seal(text, result.sharedKey, file);
+        const signature = PQC.sign(packet.signaturePayload(file), base64(signatureKeys.privateKey), user.dsa);
+        file.signature_sigma = DSA.decodeSignature(signature, user.dsa);
+        return packet.stringify(file);
+    }
     finally {result.sharedKey.fill(0);result.m.fill(0);}
 },useRecipientIdentity:()=>{
     plugin.attachments.clear();
-    data.kem_set["ml-kem-768"].public_encaps=Buffer.from(contact.publicKey.bytes).toString("base64");
-    data.kem_set["ml-kem-768"].private_decaps=Buffer.from(contact.privateKey.bytes).toString("base64");
+    const {user, publicKeys, kemKeys} = demoContacts[state.channel];
+    data.kem_set[user.kem].public_encaps = publicKeys.public_encaps;
+    data.kem_set[user.kem].private_decaps = base64(kemKeys.privateKey.bytes);
     data.recipients=[];plugin.keyPairs.clear();plugin.keyTasks.clear();plugin.session={};
 }};
 installFilePreview(plugin, data);
@@ -92,13 +119,15 @@ signatureDemos.className = "qcord-signature-demos";
 signatureDemos.setAttribute("aria-label", "Signature demos");
 let demoIndex = 50000;
 async function signatureDemo(failed = false) {
+    const channel = state.channel;
+    const {user} = demoContacts[channel];
     plugin.composerDialog?.close();
-    plugin.saveRecipients("100", [{user_id: "2", public_encaps: Buffer.from(contact.publicKey.bytes).toString("base64"), public_signature: Buffer.from(contactSignature.publicKey).toString("base64")}]);
+    saveDemoContact(channel);
     plugin.setAutomatic("decrypt", true); plugin.setAutomatic("verify", true);
-    const file = JSON.parse(await window.qcordTest.incomingWire(failed ? "This signature was changed. Click the shield to inspect the mismatch." : "Signed by Maya. Click the check to walk through verification."));
+    const file = JSON.parse(await window.qcordTest.incomingWire(failed ? "This signature was changed. Click the shield to inspect the mismatch." : `Signed by ${user.globalName}. Click the check to walk through verification.`, channel));
     if (failed) { const c = Buffer.from(file.signature_sigma.c_tilde, "base64"); c[0] ^= 1; file.signature_sigma.c_tilde = c.toString("base64"); }
     const id = String(demoIndex++), wire = packet.stringify(file);
-    addAttachment(wire, {id});
+    addAttachment(wire, {id, channel});
     return id;
 }
 window.qcordTest.signatureDemo = signatureDemo;

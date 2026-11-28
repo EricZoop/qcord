@@ -126,7 +126,7 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
                 h("h3", null, "Read the recipient's key"), formula("ek = ByteEncode₁₂(t̂) ∥ ρ"), h(KeyParts, {k}),
                 p(`This recipient uses ${params.label} (NIST category ${params.category}). The first ${384 * k} bytes encode t̂; the last 32 bytes are the seed ρ for the ${k} × ${k} matrix. Each polynomial takes 384 bytes, so (key length − 32) / 384 gives k. Lengths 800 / 1184 / 1568 identify ML-KEM-512 / 768 / 1024.`),
                 math("Â[i,j] = SampleNTT(ρ ∥ byte(j) ∥ byte(i))"),
-                !row && button("Add recipient's public key", () => setContactsTab("contacts"), {className: "qc-primary"})),
+                !row && button("Add recipient's public key", () => setContactsTab("contacts"), {className: "qc-add-recipient"})),
             h(R.Fragment, null, h(Tabs, {label: "Public key views", items: [["matrix", "Matrix Â"], ["vector", "Vector t̂"], ["saved", "Encoded key"]], value: keyTab, onChange: setKeyTab}),
                 keyTab === "saved" ? h(R.Fragment, null, field("Saved public_encaps", h("textarea", {rows: 5, readOnly: true, value: row?.public_encaps || "Save a recipient key to inspect its bytes."})), p(`${params.publicBytes} raw bytes · ${4 * Math.ceil(params.publicBytes / 3)} Base64 characters`)) :
                 h(R.Fragment, null, keyTab === "matrix" ? h("div", {className: "qc-matrix", style: {gridTemplateColumns: `repeat(${k}, minmax(0, 1fr))`}, "aria-label": "Public matrix A hat"}, indices.flatMap(i => indices.map(j => button(h(R.Fragment, null, h("span", null, `Â[${i},${j}]`), h(Sparkline, {values: publicInfo?.aHat[i][j]})), () => setMatrixCell(i * k + j), {key: `${i}-${j}`, "aria-pressed": matrixCell === i * k + j, disabled: !publicInfo})))) :
@@ -220,7 +220,7 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
         if (stopped) return h("div", {className: "qc-panel"}, p("Qcord is stopped. Enable it and reopen the panel."));
         return h("div", {className: "qc-panel qc-composer"},
             h("header", {className: "qc-toolbar"},
-                button(h(R.Fragment, null, profile && h(Avatar, {profile}), h("span", null, h("strong", null, profile?.displayName || "Choose recipient"), h("small", null, row ? "Public key saved" : "Save their public key"))), () => setContactsTab("contacts"), {className: "qc-recipient", "aria-label": "Choose recipient"}),
+                button(h(R.Fragment, null, profile && h(Avatar, {profile}), h("span", null, h("strong", null, profile?.displayName || "Select Recipient"), h("small", null, profile?.username || "Save their public key"))), () => setContactsTab("contacts"), {className: "qc-recipient", "aria-label": profile ? "Choose recipient" : "Select Recipient"}),
                 button(h(R.Fragment, null, h(Icon, {name: "keys"}), "Your keys"), () => setContactsTab("keys"), {className: "qc-panel-button", "aria-label": "Your keys"}),
                 h("div", {className: "qc-mode-controls"}, h(Switch, {label: "Auto encrypt", checked: autoEncrypt, disabled: !plugin.sendHookReady, title: plugin.sendHookReady ? "Turn normal chat text into a reviewed .qcord attachment" : "Unavailable in this Discord build", onChange: value => run(async () => plugin.setAutomatic("encrypt", value))}),
                     h(Switch, {label: "Auto decrypt", checked: autoDecrypt, onChange: value => run(async () => plugin.setAutomatic("decrypt", value))}),
