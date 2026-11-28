@@ -30,7 +30,9 @@ try {
     assert.deepEqual(await viewer.locator(".qc-signature-parts > div span").allTextContents(), ["32 bytes", "1920 bytes · 6 polynomials"]);
     await page.screenshot({path: ".tools/ui/17-signature-key.png"});
     await viewer.getByRole("button", {name: "Next", exact: true}).click();
-    assert.match(await viewer.locator(".qc-explanation").innerText(), /Az − ct = w − cs₂/);
+    assert.match(await viewer.locator(".qc-explanation").innerText(), /Apply the hints to recover the original commitment’s high bits/);
+    assert.match(await viewer.locator(".qc-signature-math").textContent(), /SampleInBall expands c̃ with SHAKE256.*49 distinct positions/);
+    assert.match(await viewer.locator(".qc-signature-math").textContent(), /Az − ct = Ay − cs₂/);
     assert.match(await viewer.locator(".qc-polynomial figcaption").innerText(), /w′₁\[0\]/);
     await viewer.getByRole("button", {name: "w′₁[5]", exact: true}).click();
     assert.match(await viewer.locator(".qc-polynomial figcaption").innerText(), /w′₁\[5\]/);
@@ -42,7 +44,11 @@ try {
     const recomputed = viewer.getByLabel("Recomputed challenge c tilde prime", {exact: true});
     assert.equal(await received.inputValue(), await recomputed.inputValue());
     assert.equal(await viewer.locator(".qc-verification-result").getAttribute("data-status"), "verified");
-    assert.match(await viewer.locator(".qc-explanation").innerText(), /H\(M ∥ HighBits\(Az − ct\)\) = c/);
+    assert.equal(await viewer.locator('.qc-visual > :last-child').getAttribute('class'), 'qc-verification-result');
+    assert.deepEqual(await viewer.locator('.qc-verification-result').evaluate(el => ({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color})), {background:'rgb(34, 164, 71)',color:'rgb(255, 255, 255)'});
+    assert.equal(await viewer.locator('.qc-file-link svg').getAttribute('stroke'), 'currentColor');
+    assert.equal(await viewer.getByText(/lecture|slides/i).count(), 0);
+    assert.match(await viewer.locator(".qc-explanation").innerText(), /c̃′ = H\(μ ∥ w₁Encode\(w′₁\), λ\/4\)/);
     await page.setViewportSize({width: 1366, height: 768});
     assert.ok(await viewer.evaluate(el => el.scrollHeight <= el.clientHeight + 2));
     await page.screenshot({path: ".tools/ui/19-signature-verified.png"});
@@ -87,5 +93,5 @@ try {
     await page.evaluate(() => window.qcordTest.plugin.stop());
     await viewer.waitFor({state: "detached"});
     assert.deepEqual(errors, []);
-    console.log("Signature browser checks passed: real signed demos, single corner control, lecture equations, reconstructed challenge match/mismatch, auto/manual verification, missing key, red failure bubble and teardown.");
+    console.log("Signature browser checks passed: real signed demos, single corner control, challenge sampling, reconstructed challenge match/mismatch, auto/manual verification, missing key, red failure bubble and teardown.");
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

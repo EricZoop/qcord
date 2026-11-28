@@ -2,7 +2,7 @@
  * @name Qcord
  * @author Eric, Arsh, Yasser
  * @authorId 215269534540496896
- * @version 2.4.0
+ * @version 3.0.0
  * @description ML-KEM encrypted messages with independent automatic modes, Discord Markdown, and a compact visual walkthrough.
  * @invite GSdMfMBW5g
  * @source https://github.com/EricZoop/qcord
@@ -90,7 +90,7 @@ Icons licensed under Creative Commons Attribution 4.0 International:
 https://creativecommons.org/licenses/by/4.0/
 https://fontawesome.com/license/free
 
-Lucide icons: user-search, chevron-down, check, shield-x
+Lucide icons: user-search, chevron-down, check, shield-x, download
 Copyright Lucide Contributors. ISC license: https://lucide.dev/license
 SVG paths supplied by the user; rendered using currentColor.
 
@@ -2321,9 +2321,11 @@ var require_constants = __commonJS({
     "use strict";
     module2.exports = {
       NAME: "Qcord",
+      QCORD_VERSION: 3,
       // One cache name for settings and keys: Windows filenames ignore case.
       KEY_STORE: "qcord",
       ACTIVE_SCHEME: "ml-kem-768",
+      DEFAULT_SIGNATURE_SCHEME: "ml-dsa-65",
       BUTTON_SELECTOR: ".qcord-button",
       MAX_DECODED_FILE_SIZE: 1024 * 1024
     };
@@ -2475,7 +2477,7 @@ var require_pqc = __commonJS({
     "use strict";
     var { ml_kem512: ml_kem5122, ml_kem768: ml_kem7682, ml_kem1024: ml_kem10242 } = (init_ml_kem(), __toCommonJS(ml_kem_exports));
     var { ml_dsa44: ml_dsa442, ml_dsa65: ml_dsa652, ml_dsa87: ml_dsa872 } = (init_ml_dsa(), __toCommonJS(ml_dsa_exports));
-    var signatures = { "ml-kem-512": ml_dsa442, "ml-kem-768": ml_dsa652, "ml-kem-1024": ml_dsa872 };
+    var signatures = { "ml-dsa-44": ml_dsa442, "ml-dsa-65": ml_dsa652, "ml-dsa-87": ml_dsa872 };
     var { equalBytes: equalBytes3 } = (init_utils3(), __toCommonJS(utils_exports));
     var { pack, unpack, readKeyData } = require_der();
     var algorithms = {
@@ -2486,6 +2488,10 @@ var require_pqc = __commonJS({
     function algorithm(scheme) {
       if (!Object.hasOwn(algorithms, scheme)) throw new Error("Unsupported ML-KEM parameter set.");
       return algorithms[scheme];
+    }
+    function signatureAlgorithm(scheme) {
+      if (!Object.hasOwn(signatures, scheme)) throw new Error("Unsupported ML-DSA parameter set.");
+      return signatures[scheme];
     }
     function randomBytes3(size) {
       if (!globalThis.crypto?.getRandomValues) throw new Error("Secure browser randomness is unavailable. Reload Discord.");
@@ -2555,35 +2561,36 @@ var require_pqc = __commonJS({
     }
     var PQC = {
       generateSignatureKeys: (scheme) => run(() => {
-        algorithm(scheme);
+        const impl = signatureAlgorithm(scheme);
         const seed = randomBytes3(32);
         try {
-          const pair = signatures[scheme].keygen(seed);
+          const pair = impl.keygen(seed);
           return { publicKey: pair.publicKey, privateKey: pair.secretKey };
         } finally {
           seed.fill(0);
         }
       }),
-      validateSignatureKey: (text, scheme) => {
+      readSignatureKey: (text) => {
         const bytes = readKeyData(text);
-        if (bytes.length !== signatures[scheme].lengths.publicKey) throw new Error("Signature key length does not match the recipient's security level.");
-        return Buffer.from(bytes).toString("base64");
+        const scheme = Object.keys(signatures).find((name) => signatures[name].lengths.publicKey === bytes.length);
+        if (!scheme) throw new Error("Invalid ML-DSA public key length.");
+        return { scheme, encoded: bytes.toString("base64") };
       },
       sign: (payload, privateText, scheme) => {
-        algorithm(scheme);
+        const impl = signatureAlgorithm(scheme);
         const secret = readKeyData(privateText), entropy = randomBytes3(32);
         try {
-          return signatures[scheme].sign(Uint8Array.from(payload), secret, { extraEntropy: entropy });
+          return impl.sign(Uint8Array.from(payload), secret, { extraEntropy: entropy });
         } finally {
           secret.fill(0);
           entropy.fill(0);
         }
       },
       verify: (signature, payload, publicText, scheme) => {
-        algorithm(scheme);
-        const key = readKeyData(PQC.validateSignatureKey(publicText, scheme));
+        const impl = signatureAlgorithm(scheme);
         try {
-          return signatures[scheme].verify(Uint8Array.from(signature), Uint8Array.from(payload), Uint8Array.from(key));
+          const key = readKeyData(publicText);
+          return key.length === impl.lengths.publicKey && impl.verify(Uint8Array.from(signature), Uint8Array.from(payload), Uint8Array.from(key));
         } catch {
           return false;
         }
@@ -2591,7 +2598,7 @@ var require_pqc = __commonJS({
       signaturePublicKey: (privateText, scheme) => {
         const secret = readKeyData(privateText);
         try {
-          return Buffer.from(signatures[scheme].getPublicKey(secret)).toString("base64");
+          return Buffer.from(signatureAlgorithm(scheme).getPublicKey(secret)).toString("base64");
         } finally {
           secret.fill(0);
         }
@@ -2635,6 +2642,179 @@ var require_pqc = __commonJS({
       decapsulate: (key, ciphertext) => run(() => Buffer.from(requireKey(key, "private").decapsulate(Uint8Array.from(ciphertext), key.bytes)))
     };
     module2.exports = { PQC, randomBytes: randomBytes3, equalBytes: equalBytes3 };
+  }
+});
+
+// src/mldsa.js
+var require_mldsa = __commonJS({
+  "src/mldsa.js"(exports2, module2) {
+    "use strict";
+    var { shake128: shake1282, shake256: shake2562 } = (init_sha3(), __toCommonJS(sha3_exports));
+    var { encode, decode } = require_mlkem();
+    var Q3 = 8380417;
+    var N3 = 256;
+    var presets = {
+      "ml-dsa-44": { label: "ML-DSA-44", category: 2, k: 4, l: 4, gamma1: 2 ** 17, gamma2: (Q3 - 1) / 88, tau: 39, eta: 2, omega: 80, challengeBytes: 32 },
+      "ml-dsa-65": { label: "ML-DSA-65", category: 3, k: 6, l: 5, gamma1: 2 ** 19, gamma2: (Q3 - 1) / 32, tau: 49, eta: 4, omega: 55, challengeBytes: 48 },
+      "ml-dsa-87": { label: "ML-DSA-87", category: 5, k: 8, l: 7, gamma1: 2 ** 19, gamma2: (Q3 - 1) / 32, tau: 60, eta: 2, omega: 75, challengeBytes: 64 }
+    };
+    var schemes = Object.keys(presets);
+    var schemeOf = (sigma) => schemes.find((scheme) => presets[scheme].l === sigma?.z?.length);
+    var parameters2 = (scheme) => {
+      if (!Object.hasOwn(presets, scheme)) throw new Error("Unsupported signature parameter set.");
+      return presets[scheme];
+    };
+    var mod = (x, q = Q3) => (x % q + q) % q;
+    var concat = (...parts) => Uint8Array.from(parts.flatMap((part) => Array.from(part)));
+    var blank = (sigma) => !sigma || sigma.c_tilde === "" && Array.isArray(sigma.z) && !sigma.z.length && Array.isArray(sigma.h) && !sigma.h.length;
+    function challengeBytes(text, size) {
+      if (typeof text !== "string" || text.length !== 4 * Math.ceil(size / 3)) throw new Error("Invalid ML-DSA challenge length.");
+      const bytes = Buffer.from(text, "base64");
+      if (bytes.length !== size || bytes.toString("base64") !== text) throw new Error("Invalid ML-DSA challenge encoding.");
+      return bytes;
+    }
+    function encodeSignature(sigma, scheme) {
+      const p = parameters2(scheme), d = p.gamma1 === 2 ** 17 ? 18 : 20;
+      if (!sigma || Object.keys(sigma).sort().join() !== "c_tilde,h,z") throw new Error("Invalid ML-DSA signature fields.");
+      const c = challengeBytes(sigma.c_tilde, p.challengeBytes);
+      if (!Array.isArray(sigma.z) || sigma.z.length !== p.l || !sigma.z.every((poly) => Array.isArray(poly) && poly.length === N3 && poly.every((x) => Number.isInteger(x) && x > -p.gamma1 && x <= p.gamma1))) throw new Error("Invalid ML-DSA response vector.");
+      if (!Array.isArray(sigma.h) || sigma.h.length !== p.k) throw new Error("Invalid ML-DSA hint vector.");
+      const hints = new Uint8Array(p.omega + p.k);
+      let count = 0;
+      sigma.h.forEach((indices, i) => {
+        if (!Array.isArray(indices) || !indices.every((x, j) => Number.isInteger(x) && x >= 0 && x < N3 && (!j || x > indices[j - 1])) || count + indices.length > p.omega) throw new Error("Invalid ML-DSA hint encoding.");
+        hints.set(indices, count);
+        count += indices.length;
+        hints[p.omega + i] = count;
+      });
+      return concat(c, ...sigma.z.map((poly) => encode(poly.map((x) => p.gamma1 - x), d)), hints);
+    }
+    function decodeSignature(bytes, scheme) {
+      const p = parameters2(scheme), d = p.gamma1 === 2 ** 17 ? 18 : 20, width = d * 32;
+      if (bytes.length !== p.challengeBytes + p.l * width + p.omega + p.k) throw new Error("Invalid ML-DSA signature length.");
+      const offset = p.challengeBytes + p.l * width, hints = bytes.slice(offset);
+      let count = 0;
+      const sigma = {
+        c_tilde: Buffer.from(bytes.slice(0, p.challengeBytes)).toString("base64"),
+        z: Array.from({ length: p.l }, (_, i) => decode(bytes.slice(p.challengeBytes + i * width, p.challengeBytes + (i + 1) * width), d).map((x) => p.gamma1 - x)),
+        h: Array.from({ length: p.k }, (_, i) => {
+          const end = hints[p.omega + i], indices = Array.from(hints.slice(count, end));
+          count = end;
+          return indices;
+        })
+      };
+      const canonical = encodeSignature(sigma, scheme);
+      if (canonical.some((x, i) => x !== bytes[i])) throw new Error("Noncanonical ML-DSA signature.");
+      return sigma;
+    }
+    function pow(a, n) {
+      let r = 1;
+      for (; n; n = Math.floor(n / 2), a = mod(a * a)) if (n % 2) r = mod(r * a);
+      return r;
+    }
+    var zetas = Array.from({ length: N3 }, (_, i) => pow(1753, parseInt(i.toString(2).padStart(8, "0").split("").reverse().join(""), 2)));
+    function ntt(input, inverse = false) {
+      const f = Array.from(input, (x) => mod(x));
+      let k = inverse ? 255 : 1;
+      for (let len = inverse ? 1 : 128; inverse ? len <= 128 : len >= 1; len = inverse ? len * 2 : len / 2) {
+        for (let start = 0; start < N3; start += 2 * len) {
+          const z = zetas[inverse ? k-- : k++];
+          for (let j = start; j < start + len; j++) {
+            const t = f[j];
+            if (inverse) {
+              f[j] = mod(t + f[j + len]);
+              f[j + len] = mod(z * (f[j + len] - t));
+            } else {
+              const u = mod(z * f[j + len]);
+              f[j] = mod(t + u);
+              f[j + len] = mod(t - u);
+            }
+          }
+        }
+      }
+      return inverse ? f.map((x) => mod(x * 8347681)) : f;
+    }
+    function sampleMatrix(rho, i, j) {
+      const xof = shake1282.create().update(concat(rho, [j, i])), out = [];
+      while (out.length < N3) {
+        const b = xof.xof(168);
+        for (let n = 0; n < b.length && out.length < N3; n += 3) {
+          const x = (b[n] | b[n + 1] << 8 | b[n + 2] << 16) & 8388607;
+          if (x < Q3) out.push(x);
+        }
+      }
+      xof.destroy();
+      return out;
+    }
+    function sampleChallenge(seed, tau) {
+      const xof = shake2562.create().update(seed);
+      let block = xof.xof(136), pos = 8;
+      const signs = block.slice(0, 8), c = Array(N3).fill(0);
+      const next = () => {
+        if (pos === block.length) {
+          block = xof.xof(136);
+          pos = 0;
+        }
+        return block[pos++];
+      };
+      for (let i = N3 - tau, bit = 0; i < N3; i++, bit++) {
+        let b;
+        do {
+          b = next();
+        } while (b > i);
+        c[i] = c[b];
+        c[b] = 1 - 2 * (signs[bit >> 3] >> bit % 8 & 1);
+      }
+      xof.destroy();
+      return c;
+    }
+    function useHint(value, hint, gamma2) {
+      const alpha = 2 * gamma2, r = mod(value), low = mod(r, alpha);
+      let r0 = low > gamma2 ? low - alpha : low, r1;
+      if (r - r0 === Q3 - 1) {
+        r1 = 0;
+        r0--;
+      } else r1 = (r - r0) / alpha;
+      return hint ? mod(r1 + (r0 > 0 ? 1 : -1), (Q3 - 1) / alpha) : r1;
+    }
+    function verificationTrace(publicKey, payload, sigma, scheme) {
+      const p = parameters2(scheme);
+      encodeSignature(sigma, scheme);
+      if (publicKey.length !== 32 + 320 * p.k) throw new Error("Invalid ML-DSA public key length.");
+      const rho = publicKey.slice(0, 32), t1 = Array.from({ length: p.k }, (_, i) => decode(publicKey.slice(32 + i * 320, 32 + (i + 1) * 320), 10));
+      const tr = shake2562(publicKey, { dkLen: 64 }), mu = shake2562(concat(tr, [0, 0], payload), { dkLen: 64 });
+      const c = sampleChallenge(challengeBytes(sigma.c_tilde, p.challengeBytes), p.tau), cHat = ntt(c), zHat = sigma.z.map((poly) => ntt(poly));
+      const wApprox = [], w1 = [];
+      for (let i = 0; i < p.k; i++) {
+        const sum = Array(N3).fill(0);
+        for (let j = 0; j < p.l; j++) {
+          const a = sampleMatrix(rho, i, j);
+          for (let n = 0; n < N3; n++) sum[n] = mod(sum[n] + mod(a[n] * zHat[j][n]));
+        }
+        const t = ntt(t1[i].map((x) => x * 8192));
+        const w = ntt(sum.map((x, n) => mod(x - mod(cHat[n] * t[n]))), true), hints = new Set(sigma.h[i]);
+        wApprox.push(w);
+        w1.push(w.map((x, n) => useHint(x, hints.has(n), p.gamma2)));
+      }
+      const computed = shake2562(concat(mu, ...w1.map((poly) => encode(poly, p.gamma2 === (Q3 - 1) / 88 ? 6 : 4))), { dkLen: p.challengeBytes });
+      return {
+        rho,
+        t1,
+        tr,
+        mu,
+        c,
+        wApprox,
+        w1,
+        computed: Buffer.from(computed).toString("base64"),
+        expected: sigma.c_tilde,
+        zNorm: Math.max(...sigma.z.flat().map(Math.abs)),
+        zBound: p.gamma1 - p.tau * p.eta,
+        hintCount: sigma.h.reduce((n, h) => n + h.length, 0),
+        hintBound: p.omega,
+        ...p
+      };
+    }
+    module2.exports = { schemes, schemeOf, parameters: parameters2, blank, encodeSignature, decodeSignature, verificationTrace, ntt, Q: Q3 };
   }
 });
 
@@ -4171,177 +4351,6 @@ var init_aes = __esm({
   }
 });
 
-// src/mldsa.js
-var require_mldsa = __commonJS({
-  "src/mldsa.js"(exports2, module2) {
-    "use strict";
-    var { shake128: shake1282, shake256: shake2562 } = (init_sha3(), __toCommonJS(sha3_exports));
-    var { encode, decode } = require_mlkem();
-    var Q3 = 8380417;
-    var N3 = 256;
-    var presets = {
-      "ml-kem-512": { label: "ML-DSA-44", k: 4, l: 4, gamma1: 2 ** 17, gamma2: (Q3 - 1) / 88, tau: 39, eta: 2, omega: 80, challengeBytes: 32 },
-      "ml-kem-768": { label: "ML-DSA-65", k: 6, l: 5, gamma1: 2 ** 19, gamma2: (Q3 - 1) / 32, tau: 49, eta: 4, omega: 55, challengeBytes: 48 },
-      "ml-kem-1024": { label: "ML-DSA-87", k: 8, l: 7, gamma1: 2 ** 19, gamma2: (Q3 - 1) / 32, tau: 60, eta: 2, omega: 75, challengeBytes: 64 }
-    };
-    var parameters2 = (scheme) => {
-      if (!Object.hasOwn(presets, scheme)) throw new Error("Unsupported signature parameter set.");
-      return presets[scheme];
-    };
-    var mod = (x, q = Q3) => (x % q + q) % q;
-    var concat = (...parts) => Uint8Array.from(parts.flatMap((part) => Array.from(part)));
-    var blank = (sigma) => !sigma || sigma.c_tilde === "" && Array.isArray(sigma.z) && !sigma.z.length && Array.isArray(sigma.h) && !sigma.h.length;
-    function challengeBytes(text, size) {
-      if (typeof text !== "string" || text.length !== 4 * Math.ceil(size / 3)) throw new Error("Invalid ML-DSA challenge length.");
-      const bytes = Buffer.from(text, "base64");
-      if (bytes.length !== size || bytes.toString("base64") !== text) throw new Error("Invalid ML-DSA challenge encoding.");
-      return bytes;
-    }
-    function encodeSignature(sigma, scheme) {
-      const p = parameters2(scheme), d = p.gamma1 === 2 ** 17 ? 18 : 20;
-      if (!sigma || Object.keys(sigma).sort().join() !== "c_tilde,h,z") throw new Error("Invalid ML-DSA signature fields.");
-      const c = challengeBytes(sigma.c_tilde, p.challengeBytes);
-      if (!Array.isArray(sigma.z) || sigma.z.length !== p.l || !sigma.z.every((poly) => Array.isArray(poly) && poly.length === N3 && poly.every((x) => Number.isInteger(x) && x > -p.gamma1 && x <= p.gamma1))) throw new Error("Invalid ML-DSA response vector.");
-      if (!Array.isArray(sigma.h) || sigma.h.length !== p.k) throw new Error("Invalid ML-DSA hint vector.");
-      const hints = new Uint8Array(p.omega + p.k);
-      let count = 0;
-      sigma.h.forEach((indices, i) => {
-        if (!Array.isArray(indices) || !indices.every((x, j) => Number.isInteger(x) && x >= 0 && x < N3 && (!j || x > indices[j - 1])) || count + indices.length > p.omega) throw new Error("Invalid ML-DSA hint encoding.");
-        hints.set(indices, count);
-        count += indices.length;
-        hints[p.omega + i] = count;
-      });
-      return concat(c, ...sigma.z.map((poly) => encode(poly.map((x) => p.gamma1 - x), d)), hints);
-    }
-    function decodeSignature(bytes, scheme) {
-      const p = parameters2(scheme), d = p.gamma1 === 2 ** 17 ? 18 : 20, width = d * 32;
-      if (bytes.length !== p.challengeBytes + p.l * width + p.omega + p.k) throw new Error("Invalid ML-DSA signature length.");
-      const offset = p.challengeBytes + p.l * width, hints = bytes.slice(offset);
-      let count = 0;
-      const sigma = {
-        c_tilde: Buffer.from(bytes.slice(0, p.challengeBytes)).toString("base64"),
-        z: Array.from({ length: p.l }, (_, i) => decode(bytes.slice(p.challengeBytes + i * width, p.challengeBytes + (i + 1) * width), d).map((x) => p.gamma1 - x)),
-        h: Array.from({ length: p.k }, (_, i) => {
-          const end = hints[p.omega + i], indices = Array.from(hints.slice(count, end));
-          count = end;
-          return indices;
-        })
-      };
-      const canonical = encodeSignature(sigma, scheme);
-      if (canonical.some((x, i) => x !== bytes[i])) throw new Error("Noncanonical ML-DSA signature.");
-      return sigma;
-    }
-    function pow(a, n) {
-      let r = 1;
-      for (; n; n = Math.floor(n / 2), a = mod(a * a)) if (n % 2) r = mod(r * a);
-      return r;
-    }
-    var zetas = Array.from({ length: N3 }, (_, i) => pow(1753, parseInt(i.toString(2).padStart(8, "0").split("").reverse().join(""), 2)));
-    function ntt(input, inverse = false) {
-      const f = Array.from(input, (x) => mod(x));
-      let k = inverse ? 255 : 1;
-      for (let len = inverse ? 1 : 128; inverse ? len <= 128 : len >= 1; len = inverse ? len * 2 : len / 2) {
-        for (let start = 0; start < N3; start += 2 * len) {
-          const z = zetas[inverse ? k-- : k++];
-          for (let j = start; j < start + len; j++) {
-            const t = f[j];
-            if (inverse) {
-              f[j] = mod(t + f[j + len]);
-              f[j + len] = mod(z * (f[j + len] - t));
-            } else {
-              const u = mod(z * f[j + len]);
-              f[j] = mod(t + u);
-              f[j + len] = mod(t - u);
-            }
-          }
-        }
-      }
-      return inverse ? f.map((x) => mod(x * 8347681)) : f;
-    }
-    function sampleMatrix(rho, i, j) {
-      const xof = shake1282.create().update(concat(rho, [j, i])), out = [];
-      while (out.length < N3) {
-        const b = xof.xof(168);
-        for (let n = 0; n < b.length && out.length < N3; n += 3) {
-          const x = (b[n] | b[n + 1] << 8 | b[n + 2] << 16) & 8388607;
-          if (x < Q3) out.push(x);
-        }
-      }
-      xof.destroy();
-      return out;
-    }
-    function sampleChallenge(seed, tau) {
-      const xof = shake2562.create().update(seed);
-      let block = xof.xof(136), pos = 8;
-      const signs = block.slice(0, 8), c = Array(N3).fill(0);
-      const next = () => {
-        if (pos === block.length) {
-          block = xof.xof(136);
-          pos = 0;
-        }
-        return block[pos++];
-      };
-      for (let i = N3 - tau, bit = 0; i < N3; i++, bit++) {
-        let b;
-        do {
-          b = next();
-        } while (b > i);
-        c[i] = c[b];
-        c[b] = 1 - 2 * (signs[bit >> 3] >> bit % 8 & 1);
-      }
-      xof.destroy();
-      return c;
-    }
-    function useHint(value, hint, gamma2) {
-      const alpha = 2 * gamma2, r = mod(value), low = mod(r, alpha);
-      let r0 = low > gamma2 ? low - alpha : low, r1;
-      if (r - r0 === Q3 - 1) {
-        r1 = 0;
-        r0--;
-      } else r1 = (r - r0) / alpha;
-      return hint ? mod(r1 + (r0 > 0 ? 1 : -1), (Q3 - 1) / alpha) : r1;
-    }
-    function verificationTrace(publicKey, payload, sigma, scheme) {
-      const p = parameters2(scheme);
-      encodeSignature(sigma, scheme);
-      if (publicKey.length !== 32 + 320 * p.k) throw new Error("Invalid ML-DSA public key length.");
-      const rho = publicKey.slice(0, 32), t1 = Array.from({ length: p.k }, (_, i) => decode(publicKey.slice(32 + i * 320, 32 + (i + 1) * 320), 10));
-      const tr = shake2562(publicKey, { dkLen: 64 }), mu = shake2562(concat(tr, [0, 0], payload), { dkLen: 64 });
-      const c = sampleChallenge(challengeBytes(sigma.c_tilde, p.challengeBytes), p.tau), cHat = ntt(c), zHat = sigma.z.map((poly) => ntt(poly));
-      const wApprox = [], w1 = [];
-      for (let i = 0; i < p.k; i++) {
-        const sum = Array(N3).fill(0);
-        for (let j = 0; j < p.l; j++) {
-          const a = sampleMatrix(rho, i, j);
-          for (let n = 0; n < N3; n++) sum[n] = mod(sum[n] + mod(a[n] * zHat[j][n]));
-        }
-        const t = ntt(t1[i].map((x) => x * 8192));
-        const w = ntt(sum.map((x, n) => mod(x - mod(cHat[n] * t[n]))), true), hints = new Set(sigma.h[i]);
-        wApprox.push(w);
-        w1.push(w.map((x, n) => useHint(x, hints.has(n), p.gamma2)));
-      }
-      const computed = shake2562(concat(mu, ...w1.map((poly) => encode(poly, p.gamma2 === (Q3 - 1) / 88 ? 6 : 4))), { dkLen: p.challengeBytes });
-      return {
-        rho,
-        t1,
-        tr,
-        mu,
-        c,
-        wApprox,
-        w1,
-        computed: Buffer.from(computed).toString("base64"),
-        expected: sigma.c_tilde,
-        zNorm: Math.max(...sigma.z.flat().map(Math.abs)),
-        zBound: p.gamma1 - p.tau * p.eta,
-        hintCount: sigma.h.reduce((n, h) => n + h.length, 0),
-        hintBound: p.omega,
-        ...p
-      };
-    }
-    module2.exports = { parameters: parameters2, blank, encodeSignature, decodeSignature, verificationTrace, ntt, Q: Q3 };
-  }
-});
-
 // src/packet.js
 var require_packet = __commonJS({
   "src/packet.js"(exports2, module2) {
@@ -4349,25 +4358,26 @@ var require_packet = __commonJS({
     var { parameters: parameters2, PARAMETER_SETS } = require_parameters();
     var { encode, decode } = require_mlkem();
     var DSA = require_mldsa();
-    var { MAX_DECODED_FILE_SIZE } = require_constants();
-    var coefficients = (file) => file?.qcord_version === 6 ? file.kem : file;
+    var { MAX_DECODED_FILE_SIZE, QCORD_VERSION } = require_constants();
+    var usesNestedKem = (version) => version === QCORD_VERSION || version === 6;
+    var coefficients = (file) => usesNestedKem(file?.qcord_version) ? file.kem : file;
     var schemeOf = (file) => Object.keys(PARAMETER_SETS).find((name) => parameters2(name).k === coefficients(file)?.u?.length);
     function fromCiphertext(ciphertext, scheme = "ml-kem-768") {
       const { k, du, dv, ciphertextBytes } = parameters2(scheme);
       if (ciphertext.length !== ciphertextBytes) throw new Error("Invalid ML-KEM ciphertext length.");
       const width = 32 * du;
-      return { qcord_version: 6, kem: {
+      return { qcord_version: QCORD_VERSION, kem: {
         u: Array.from({ length: k }, (_, i) => decode(ciphertext.slice(i * width, (i + 1) * width), du)),
         v: decode(ciphertext.slice(k * width), dv)
       }, signature_sigma: { c_tilde: "", z: [], h: [] } };
     }
     function toCiphertext(file) {
-      if (!file || typeof file !== "object" || Array.isArray(file) || ![5, 6].includes(file.qcord_version)) throw new Error("Expected a version-5 or version-6 Qcord file.");
+      if (!file || typeof file !== "object" || Array.isArray(file) || !usesNestedKem(file.qcord_version) && file.qcord_version !== 5) throw new Error("Expected a Qcord file with version 3, 5, or 6.");
       const scheme = schemeOf(file);
       if (!scheme) throw new Error("Invalid compressed u or v coefficients.");
       const { k, du, dv } = parameters2(scheme);
       const kem = coefficients(file);
-      if (file.qcord_version === 6 && (!kem || Array.isArray(kem) || Object.keys(kem).sort().join() !== "u,v")) throw new Error("Invalid kem fields.");
+      if (usesNestedKem(file.qcord_version) && (!kem || Array.isArray(kem) || Object.keys(kem).sort().join() !== "u,v")) throw new Error("Invalid kem fields.");
       const valid = (p, d) => Array.isArray(p) && p.length === 256 && p.every((x) => Number.isInteger(x) && x >= 0 && x < 2 ** d);
       if (!Array.isArray(kem.u) || kem.u.length !== k || !kem.u.every((p) => valid(p, du)) || !valid(kem.v, dv)) throw new Error("Invalid compressed u or v coefficients.");
       return Buffer.concat([...kem.u.map((p) => Buffer.from(encode(p, du))), Buffer.from(encode(kem.v, dv))]);
@@ -4382,9 +4392,9 @@ var require_packet = __commonJS({
       if (typeof text !== "string" || Buffer.byteLength(text) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large or invalid.");
       const packet = JSON.parse(text.replace(/^\uFEFF/, ""));
       const ciphertext = toCiphertext(packet);
-      const expected = packet.qcord_version === 6 ? "encrypted_message,kem,qcord_version" : "encrypted_message,qcord_version,u,v";
+      const expected = usesNestedKem(packet.qcord_version) ? "encrypted_message,kem,qcord_version" : "encrypted_message,qcord_version,u,v";
       if (Object.keys(packet).filter((key) => key !== "signature_sigma").sort().join() !== expected) throw new Error("Unexpected Qcord file fields.");
-      if (packet.signature_sigma !== void 0) validateSignature(packet.signature_sigma, schemeOf(packet), packet.qcord_version);
+      if (packet.signature_sigma !== void 0) validateSignature(packet.signature_sigma, packet.qcord_version);
       const sealed = packet.encrypted_message;
       if (!sealed || typeof sealed !== "object" || Array.isArray(sealed) || Object.keys(sealed).sort().join() !== "authentication_tag_base64,ciphertext_base64,nonce_base64") throw new Error("Invalid encrypted_message fields.");
       decodeBase64(sealed.nonce_base64, 12);
@@ -4392,11 +4402,11 @@ var require_packet = __commonJS({
       decodeBase64(sealed.ciphertext_base64);
       return { packet, ciphertext };
     }
-    function validateSignature(sigma, scheme, version) {
+    function validateSignature(sigma, version) {
       if (!sigma || typeof sigma !== "object" || Array.isArray(sigma) || Object.keys(sigma).sort().join() !== "c_tilde,h,z") throw new Error("Invalid signature_sigma fields.");
       if (DSA.blank(sigma)) return;
-      if (version !== 6) throw new Error("Legacy files must have blank signature_sigma fields.");
-      DSA.encodeSignature(sigma, scheme);
+      if (!usesNestedKem(version)) throw new Error("Version-5 files must have blank signature_sigma fields.");
+      DSA.encodeSignature(sigma, DSA.schemeOf(sigma));
     }
     function signaturePayload(file) {
       const sealed = file.encrypted_message;
@@ -4406,10 +4416,10 @@ var require_packet = __commonJS({
         encrypted_message: { nonce_base64: sealed.nonce_base64, ciphertext_base64: sealed.ciphertext_base64, authentication_tag_base64: sealed.authentication_tag_base64 }
       }));
     }
-    var aad = (file) => Buffer.from(JSON.stringify(file.qcord_version === 6 ? { qcord_version: 6, kem: { u: file.kem.u, v: file.kem.v } } : { qcord_version: 5, u: file.u, v: file.v }));
+    var aad = (file) => Buffer.from(JSON.stringify(usesNestedKem(file.qcord_version) ? { qcord_version: file.qcord_version, kem: { u: file.kem.u, v: file.kem.v } } : { qcord_version: file.qcord_version, u: file.u, v: file.v }));
     function stringify(file) {
       toCiphertext(file);
-      const kem = coefficients(file), nested = file.qcord_version === 6;
+      const kem = coefficients(file), nested = usesNestedKem(file.qcord_version);
       const indent = nested ? "      " : "    ";
       const rows = kem.u.map((poly) => indent + "[" + poly.join(", ") + "]").join(",\n");
       const vectors = nested ? `  "kem": {
@@ -4423,7 +4433,7 @@ ${rows}
   "v": [${kem.v.join(", ")}]`;
       const sealed = JSON.stringify(file.encrypted_message, null, 2).replace(/\n/g, "\n  ");
       const sigma = file.signature_sigma;
-      if (sigma !== void 0) validateSignature(sigma, schemeOf(file), file.qcord_version);
+      if (sigma !== void 0) validateSignature(sigma, file.qcord_version);
       const signature = sigma === void 0 ? "" : `,
   "signature_sigma": {
     "c_tilde": ${JSON.stringify(sigma.c_tilde)},
@@ -4495,7 +4505,9 @@ var require_message = __commonJS({
 var require_config = __commonJS({
   "src/config.js"(exports2, module2) {
     "use strict";
-    var { KEY_STORE, ACTIVE_SCHEME: ACTIVE_SCHEME2 } = require_constants();
+    var { KEY_STORE, ACTIVE_SCHEME: ACTIVE_SCHEME2, DEFAULT_SIGNATURE_SCHEME, QCORD_VERSION } = require_constants();
+    var { PARAMETER_SETS, parameters: parameters2 } = require_parameters();
+    var DSA = require_mldsa();
     var load = (name) => BdApi.Data.load(KEY_STORE, name);
     var receiptsRevision = 0;
     function save(name, value) {
@@ -4510,6 +4522,10 @@ var require_config = __commonJS({
       }
     }
     var obsolete = [
+      "config_version",
+      "key_sets",
+      "kem_keys",
+      "dsa_keys",
       "learning_key_pairs",
       "learning_dm_partners",
       "learning_parameter_set",
@@ -4520,18 +4536,27 @@ var require_config = __commonJS({
       "parameter_set",
       "quantum_conversations",
       "encrypt_outgoing_messages",
-      "decrypt_incoming_messages"
+      "decrypt_incoming_messages",
+      "public_encaps",
+      "private_decaps",
+      "public_signature",
+      "private_signature",
+      "security_keys",
+      "signature_keys"
     ];
     function clean3() {
       for (const name of obsolete) BdApi.Data.delete(KEY_STORE, name);
     }
     function initialize() {
+      const pending = load("config_migration");
+      if (pending) saveMigratedConfig(pending);
       const version = load("config_version");
-      if (version === 5) {
+      if (load("qcord_version") === QCORD_VERSION) {
+        if (version != null || load("key_sets") || !load("kem_set") || !load("dsa_set") || !load("active_kem") || !load("active_dsa")) finalize();
         clean3();
         return;
       }
-      if (version === 4 || version === 3) {
+      if ([3, 4, 5].includes(version)) {
         finalize();
         clean3();
         return;
@@ -4585,58 +4610,69 @@ var require_config = __commonJS({
           }
         })
       }));
-      const levels = require_parameters().PARAMETER_SETS;
       const existing = load("key_sets") || {}, encryption = load("security_keys") || {}, signatures = load("signature_keys") || {};
-      const keySets = {};
-      for (const scheme of Object.keys(levels)) {
-        const enc = existing[scheme] || (scheme === ACTIVE_SCHEME2 ? { public_encaps: load("public_encaps"), private_decaps: load("private_decaps") } : encryption[scheme]) || {};
-        const sig = existing[scheme] || signatures[scheme] || {};
-        keySets[scheme] = {
-          public_encaps: enc.public_encaps || "",
-          private_decaps: enc.private_decaps || "",
-          public_signature: sig.public_signature || "",
-          private_signature: sig.private_signature || ""
-        };
+      const savedKem = load("kem_set") || load("kem_keys"), savedDsa = load("dsa_set") || load("dsa_keys");
+      const kemSet = {}, dsaSet = {};
+      for (const scheme of Object.keys(PARAMETER_SETS)) {
+        const signatureScheme = parameters2(scheme).signature.toLowerCase();
+        const enc = savedKem?.[scheme] || existing[scheme] || encryption[scheme] || (scheme === ACTIVE_SCHEME2 ? { public_encaps: load("public_encaps"), private_decaps: load("private_decaps") } : {});
+        const sig = savedDsa?.[signatureScheme] || existing[scheme] || signatures[scheme] || (signatureScheme === DEFAULT_SIGNATURE_SCHEME ? { public_signature: load("public_signature"), private_signature: load("private_signature") } : {});
+        kemSet[scheme] = { public_encaps: enc.public_encaps || "", private_decaps: enc.private_decaps || "" };
+        dsaSet[signatureScheme] = { public_signature: sig.public_signature || "", private_signature: sig.private_signature || "" };
       }
-      writeConfig({
+      saveMigratedConfig({
+        active_kem: load("active_kem") || savedKem?.active || ACTIVE_SCHEME2,
+        active_dsa: load("active_dsa") || savedDsa?.active || DEFAULT_SIGNATURE_SCHEME,
         auto_encrypt: load("auto_encrypt") === true,
         auto_decrypt: load("auto_decrypt") !== false,
         auto_verify: load("auto_verify") === true,
         save_receipts: load("save_receipts") !== false,
-        config_version: 5,
-        key_sets: keySets,
+        qcord_version: QCORD_VERSION,
+        kem_set: kemSet,
+        dsa_set: dsaSet,
         recipients
       });
     }
-    function writeConfig(fields) {
-      for (const name of [...Object.keys(fields), "public_encaps", "private_decaps", "public_signature", "private_signature", "security_keys", "signature_keys"]) BdApi.Data.delete(KEY_STORE, name);
+    function saveMigratedConfig(fields) {
+      BdApi.Data.save(KEY_STORE, "config_migration", fields);
+      for (const name of Object.keys(fields)) BdApi.Data.delete(KEY_STORE, name);
       for (const [name, value] of Object.entries(fields)) save(name, value);
+      BdApi.Data.delete(KEY_STORE, "config_migration");
     }
-    function saveKeySet(scheme, updates) {
-      const sets = load("key_sets") || {};
-      const value = { ...sets[scheme], ...updates };
-      sets[scheme] = {
-        public_encaps: value.public_encaps || "",
-        private_decaps: value.private_decaps || "",
-        public_signature: value.public_signature || "",
-        private_signature: value.private_signature || ""
-      };
-      save("key_sets", sets);
+    function saveKeyPair(group, scheme, pair) {
+      save(group, { ...load(group), [scheme]: pair });
+    }
+    function applyKeyModes(kemScheme, signatureScheme) {
+      parameters2(kemScheme);
+      DSA.parameters(signatureScheme);
+      if (load("active_kem") !== kemScheme) save("active_kem", kemScheme);
+      if (load("active_dsa") !== signatureScheme) save("active_dsa", signatureScheme);
     }
     function reset(keys) {
       clean3();
-      const sets = {};
-      for (const scheme of Object.keys(require_parameters().PARAMETER_SETS)) {
-        sets[scheme] = {
+      const kemSet = {}, dsaSet = {};
+      for (const scheme of Object.keys(PARAMETER_SETS)) {
+        kemSet[scheme] = {
           public_encaps: scheme === ACTIVE_SCHEME2 ? Buffer.from(keys.publicKey.bytes).toString("base64") : "",
-          private_decaps: scheme === ACTIVE_SCHEME2 ? Buffer.from(keys.privateKey.bytes).toString("base64") : "",
-          public_signature: "",
-          private_signature: ""
+          private_decaps: scheme === ACTIVE_SCHEME2 ? Buffer.from(keys.privateKey.bytes).toString("base64") : ""
         };
       }
-      writeConfig({ auto_encrypt: false, auto_decrypt: true, auto_verify: false, save_receipts: true, config_version: 5, key_sets: sets, recipients: [] });
+      for (const scheme of DSA.schemes) dsaSet[scheme] = { public_signature: "", private_signature: "" };
+      const fields = {
+        active_kem: ACTIVE_SCHEME2,
+        active_dsa: DEFAULT_SIGNATURE_SCHEME,
+        auto_encrypt: false,
+        auto_decrypt: true,
+        auto_verify: false,
+        save_receipts: true,
+        qcord_version: QCORD_VERSION,
+        kem_set: kemSet,
+        dsa_set: dsaSet,
+        recipients: []
+      };
+      for (const [name, value] of Object.entries(fields)) save(name, value);
     }
-    module2.exports = { load, save, saveKeySet, initialize, reset, get receiptsRevision() {
+    module2.exports = { load, save, saveKeyPair, applyKeyModes, initialize, reset, get receiptsRevision() {
       return receiptsRevision;
     } };
   }
@@ -4655,14 +4691,14 @@ var require_messaging = __commonJS({
     var { ACTIVE_SCHEME: ACTIVE_SCHEME2, MAX_DECODED_FILE_SIZE } = require_constants();
     var raw = (key) => Buffer.from(key.bytes).toString("base64");
     module2.exports = class Encapsulation {
-      async generateKeys(scheme = ACTIVE_SCHEME2) {
+      async generateKeys(scheme = config2.load("active_kem")) {
         if (!this.running || this.resetting) throw new Error("Enable Qcord and wait for reset to finish.");
         parameters2(scheme);
         if (this.keyPairs.has(scheme)) return this.keyPairs.get(scheme);
         if (this.keyTasks.has(scheme)) return this.keyTasks.get(scheme);
         const session = this.session;
         const task = (async () => {
-          const saved = config2.load("key_sets")?.[scheme] || {};
+          const saved = config2.load("kem_set")[scheme];
           const publicEncaps = saved.public_encaps, privateDecaps = saved.private_decaps;
           let keys;
           if (publicEncaps || privateDecaps) {
@@ -4671,22 +4707,9 @@ var require_messaging = __commonJS({
           } else {
             keys = { scheme, ...await PQC.generateKeyPair(scheme) };
             this.checkSession(session);
-            config2.saveKeySet(scheme, { public_encaps: raw(keys.publicKey), private_decaps: raw(keys.privateKey) });
+            config2.saveKeyPair("kem_set", scheme, { public_encaps: raw(keys.publicKey), private_decaps: raw(keys.privateKey) });
           }
           this.checkSession(session);
-          if (!saved.public_signature || !saved.private_signature) {
-            const pair = await PQC.generateSignatureKeys(scheme);
-            try {
-              this.checkSession(session);
-              config2.saveKeySet(scheme, { public_signature: Buffer.from(pair.publicKey).toString("base64"), private_signature: Buffer.from(pair.privateKey).toString("base64") });
-            } finally {
-              pair.privateKey.fill(0);
-            }
-          }
-          const identity = config2.load("key_sets")[scheme];
-          if (PQC.signaturePublicKey(identity.private_signature, scheme) !== identity.public_signature) throw new Error("Saved public and private signature keys do not match.");
-          keys.publicSignature = identity.public_signature;
-          keys.privateSignature = identity.private_signature;
           this.keyPairs.set(scheme, keys);
           return keys;
         })();
@@ -4696,6 +4719,41 @@ var require_messaging = __commonJS({
         } finally {
           if (this.keyTasks.get(scheme) === task) this.keyTasks.delete(scheme);
         }
+      }
+      async generateSignatureKeys(scheme = config2.load("active_dsa")) {
+        const session = this.session;
+        this.checkSession(session);
+        DSA.parameters(scheme);
+        if (this.keyTasks.has(scheme)) return this.keyTasks.get(scheme);
+        const task = (async () => {
+          const saved = config2.load("dsa_set")[scheme];
+          if (saved.public_signature || saved.private_signature) {
+            if (PQC.signaturePublicKey(saved.private_signature, scheme) !== saved.public_signature) throw new Error("Saved public and private signature keys do not match.");
+            return { scheme, ...saved };
+          }
+          const pair = await PQC.generateSignatureKeys(scheme);
+          try {
+            this.checkSession(session);
+            const keys = { public_signature: Buffer.from(pair.publicKey).toString("base64"), private_signature: Buffer.from(pair.privateKey).toString("base64") };
+            config2.saveKeyPair("dsa_set", scheme, keys);
+            return { scheme, ...keys };
+          } finally {
+            pair.privateKey.fill(0);
+          }
+        })();
+        this.keyTasks.set(scheme, task);
+        try {
+          return await task;
+        } finally {
+          if (this.keyTasks.get(scheme) === task) this.keyTasks.delete(scheme);
+        }
+      }
+      async applyKeyModes(kemScheme, signatureScheme) {
+        const session = this.session;
+        const keys = await Promise.all([this.generateKeys(kemScheme), this.generateSignatureKeys(signatureScheme)]);
+        this.checkSession(session);
+        config2.applyKeyModes(kemScheme, signatureScheme);
+        return keys;
       }
       checkSession(session) {
         if (!this.running || this.resetting || this.session !== session) throw new Error("Qcord was stopped or its keys changed.");
@@ -4738,7 +4796,7 @@ var require_messaging = __commonJS({
           channel_id: channelId,
           user_id,
           public_encaps: encoded,
-          public_signature: public_signature ? PQC.validateSignatureKey(public_signature, scheme) : "",
+          public_signature: public_signature.trim() ? PQC.readSignatureKey(public_signature).encoded : "",
           encapsulations: previous?.public_encaps === encoded ? previous.encapsulations : []
         };
         const saved = config2.load("recipients") || [];
@@ -4755,21 +4813,21 @@ var require_messaging = __commonJS({
         this.attachments?.clear();
         this.scheduleMount?.();
       }
-      async prepareEncapsulation(channelId, scheme, text = "") {
+      async prepareEncapsulation(channelId, scheme, text = "", { sign = true } = {}) {
         scheme || (scheme = this.getSavedPartners().find((row2) => row2.channel_id === channelId)?.key_algorithm || ACTIVE_SCHEME2);
         this.checkSession(this.session);
         const partner = this.getDirectPartner(channelId);
         const row = this.getRecipients(channelId, scheme)[0];
         if (!row || row.user_id !== partner.userId) throw new Error(`Save this recipient's ${parameters2(scheme).label} public key first.`);
         const session = this.session;
-        await this.generateKeys(scheme);
+        const signatureScheme = sign ? (await this.generateSignatureKeys()).scheme : void 0;
         this.checkSession(session);
         const result = await PQC.encapsulate(PQC.createPublicKey(row.public_encaps), true);
         try {
           this.checkSession(session);
           const file = packet.fromCiphertext(result.ciphertext, scheme);
           file.encrypted_message = message.seal(text, result.sharedKey, file);
-          return this.serializeDraft({ channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace });
+          return this.serializeDraft({ channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace }, { sign, signatureScheme });
         } catch (error) {
           require_mlkem().wipe(result.trace);
           throw error;
@@ -4778,21 +4836,24 @@ var require_messaging = __commonJS({
           result.m.fill(0);
         }
       }
-      serializeDraft(draft) {
-        const identity = config2.load("key_sets")?.[draft.scheme];
-        if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
-        draft.packet.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(draft.packet), identity.private_signature, draft.scheme), draft.scheme);
-        const wire = packet.stringify(draft.packet);
+      serializeDraft(draft, { sign = true, signatureScheme = config2.load("active_dsa") } = {}) {
+        const file = { ...draft.packet };
+        if (sign) {
+          const identity = config2.load("dsa_set")[signatureScheme];
+          if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
+          file.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(file), identity.private_signature, signatureScheme), signatureScheme);
+        } else delete file.signature_sigma;
+        const wire = packet.stringify(file);
         if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file exceeds 1 MiB. Shorten the message.");
-        return { ...draft, wire };
+        return { ...draft, packet: file, wire };
       }
-      updateDraftMessage(draft, text) {
+      updateDraftMessage(draft, text, options) {
         this.checkSession(this.session);
         const key = message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes);
         try {
           const file = { ...draft.packet };
           file.encrypted_message = message.seal(text, key, file);
-          return this.serializeDraft({ ...draft, packet: file });
+          return this.serializeDraft({ ...draft, packet: file }, options);
         } finally {
           key.fill(0);
         }
@@ -4810,8 +4871,9 @@ var require_messaging = __commonJS({
         try {
           this.checkSession(session);
           if (!equalBytes3(restored.ciphertext, ciphertext)) throw new Error("Draft no longer matches its m value.");
-          const ownPublic = config2.load("key_sets")?.[draft.scheme]?.public_signature;
-          if (DSA.blank(file.signature_sigma) || !ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, draft.scheme), packet.signaturePayload(file), ownPublic, draft.scheme)) throw new Error("Draft signature no longer matches your signing identity.");
+          const signatureScheme = DSA.schemeOf(file.signature_sigma);
+          const ownPublic = config2.load("dsa_set")[signatureScheme]?.public_signature;
+          if (!ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, signatureScheme), packet.signaturePayload(file), ownPublic, signatureScheme)) throw new Error("Draft signature no longer matches your signing identity.");
           if (!message.open(file, restored.sharedKey).length) throw new Error("Write a message before attaching.");
           const current = config2.load("recipients") || [];
           const target = current.find((r) => r.channel_id === row.channel_id && r.public_encaps === row.public_encaps && r.user_id === row.user_id);
@@ -4835,7 +4897,7 @@ var require_messaging = __commonJS({
         this.checkSession(session);
         const { packet: file, ciphertext } = packet.parse(text);
         const scheme = packet.schemeOf(file);
-        if (!this.keyPairs.has(scheme) && !config2.load("key_sets")?.[scheme]?.private_decaps) throw new Error("No saved decapsulation key.");
+        if (!this.keyPairs.has(scheme) && !config2.load("kem_set")[scheme]?.private_decaps) throw new Error("No saved decapsulation key.");
         const keys = await this.generateKeys(scheme);
         const sharedKey = await PQC.decapsulate(keys.privateKey, ciphertext);
         try {
@@ -4883,24 +4945,26 @@ var require_messaging = __commonJS({
       }
       verifyFileSignature(result, verify = true, inspect = false) {
         this.checkSession(this.session);
-        const { file, channelId, scheme } = result;
+        const { file, channelId } = result;
         const currentUserId = BdApi.Webpack.getStore?.("UserStore")?.getCurrentUser?.()?.id;
         const own = result.authorId ? result.authorId === currentUserId : result.source === "Saved sender K";
         const keySource = own ? "Your saved signing key" : "Contact's saved signing key";
         if (!verify) return { status: "unchecked", reason: "Signature has not been checked.", keySource };
         if (DSA.blank(file.signature_sigma)) return { status: "unsigned", reason: "This older file has no signature. Its sender cannot be verified.", keySource };
+        const scheme = DSA.schemeOf(file.signature_sigma);
         if (result.requireAuthor && !result.authorId) return { status: "missing-author", reason: "Discord could not identify this message's author. No signature identity is assumed.", keySource };
         let publicKey;
-        if (own) publicKey = config2.load("key_sets")?.[scheme]?.public_signature;
+        if (own) publicKey = config2.load("dsa_set")[scheme]?.public_signature;
         else {
           const partner = this.getDirectPartner(channelId);
           if (result.authorId && result.authorId !== partner.userId) return { status: "missing-author", reason: "Message author does not match this contact.", keySource };
-          publicKey = this.getRecipients(channelId, scheme).find((row) => row.user_id === partner.userId)?.public_signature;
+          publicKey = this.getRecipients(channelId).find((row) => row.user_id === partner.userId)?.public_signature;
         }
         if (!publicKey) return { status: "missing-key", reason: "Save the sender's public signature key in the recipient panel before verifying.", keySource };
+        if (PQC.readSignatureKey(publicKey).scheme !== scheme) return { status: "missing-key", reason: `Save the sender's ${DSA.parameters(scheme).label} public signature key before verifying.`, keySource };
         const payload = packet.signaturePayload(file), signature = DSA.encodeSignature(file.signature_sigma, scheme);
         const valid = PQC.verify(signature, payload, publicKey, scheme);
-        const verification = { status: valid ? "verified" : "failed", reason: valid ? "Signature matches the saved public key and this encrypted envelope." : "Signature does not match the saved public key or this encrypted envelope.", keySource, publicKey, payloadBytes: payload.length, signatureBytes: signature.length };
+        const verification = { status: valid ? "verified" : "failed", reason: valid ? "Signature matches the saved public key and this encrypted envelope." : "Signature does not match the saved public key or this encrypted envelope.", keySource, publicKey, scheme, payloadBytes: payload.length, signatureBytes: signature.length };
         if (inspect) {
           verification.trace = DSA.verificationTrace(Buffer.from(publicKey, "base64"), payload, file.signature_sigma, scheme);
           const traceValid = verification.trace.computed === verification.trace.expected && verification.trace.zNorm < verification.trace.zBound && verification.trace.hintCount <= verification.trace.hintBound;
@@ -4930,6 +4994,7 @@ var require_messaging = __commonJS({
           this.resetting = false;
           keys.privateKey.bytes.fill(0);
           keys = await this.generateKeys(ACTIVE_SCHEME2);
+          await this.generateSignatureKeys();
           this.mountButtons?.();
           for (const notify of this.modeListeners || []) notify();
           for (const reset of this.resets || []) reset(keys);
@@ -4957,7 +5022,7 @@ var require_icons = __commonJS({
       keys: { viewBox: "0 0 512 512", path: "M336 352c97.2 0 176-78.8 176-176S433.2 0 336 0 160 78.8 160 176c0 18.7 2.9 36.8 8.3 53.7L7 391c-4.5 4.5-7 10.6-7 17l0 80c0 13.3 10.7 24 24 24l80 0c13.3 0 24-10.7 24-24l0-40 40 0c13.3 0 24-10.7 24-24l0-40 40 0c6.4 0 12.5-2.5 17-7l33.3-33.3c16.9 5.4 35 8.3 53.7 8.3zM376 96a40 40 0 1 1 0 80 40 40 0 1 1 0-80z" },
       contacts: { viewBox: "0 0 576 512", path: "M64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l448 0c35.3 0 64-28.7 64-64l0-320c0-35.3-28.7-64-64-64L64 32zm80 256l64 0c44.2 0 80 35.8 80 80 0 8.8-7.2 16-16 16L80 384c-8.8 0-16-7.2-16-16 0-44.2 35.8-80 80-80zm-24-96a56 56 0 1 1 112 0 56 56 0 1 1-112 0zm240-48l112 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-112 0c-13.3 0-24-10.7-24-24s10.7-24 24-24zm0 96l112 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-112 0c-13.3 0-24-10.7-24-24s10.7-24 24-24z" }
     };
-    var outlined = { chevron: "m6 9 6 6 6-6", search: "M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M10.3 15H7a4 4 0 0 0-4 4v2 M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0 m1 4-1.9-1.9", check: "M20 6 9 17l-5-5", shieldX: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z m-5.5-3.5-5 5 m0-5 5 5" };
+    var outlined = { download: "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5", chevron: "m6 9 6 6 6-6", search: "M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M10.3 15H7a4 4 0 0 0-4 4v2 M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0 m1 4-1.9-1.9", check: "M20 6 9 17l-5-5", shieldX: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z m-5.5-3.5-5 5 m0-5 5 5" };
     module2.exports = { filled, outlined };
   }
 });
@@ -5010,6 +5075,22 @@ var require_ui = __commonJS({
       }
       function Variables({ items }) {
         return h("dl", { className: "qc-variables", "aria-label": "Known variables" }, items.map(([symbol, value]) => h("div", { key: symbol }, h("dt", null, symbol), h("dd", null, value))));
+      }
+      function Values({ items }) {
+        return h("dl", { className: "qc-secret-values" }, items.map(([label, value]) => h(
+          "div",
+          { key: label },
+          h("dt", null, label),
+          h("dd", null, h("code", { className: "qc-code", "aria-label": label }, value))
+        )));
+      }
+      function ChallengeSampling({ tau }) {
+        return h(
+          R.Fragment,
+          null,
+          formula("c = SampleInBall(c\u0303)"),
+          p(`SampleInBall expands c\u0303 with SHAKE256. From 256 coefficient positions, it chooses ${tau} distinct positions and assigns +1 or \u22121 to each. The rest are zero. The same seed always gives the same polynomial.`)
+        );
       }
       function Sparkline({ values = [] }) {
         const min = Math.min(0, ...values), max = Math.max(1, ...values), span = Math.max(1, max - min);
@@ -5096,7 +5177,7 @@ var require_ui = __commonJS({
           h("div", { className: "qc-coefficient-strip", "aria-label": "Nearby coefficients" }, Array.from({ length: 7 }, (_, offset) => i + offset - 3).map((j) => j < 0 || j >= values.length ? h("span", { key: j, "aria-hidden": true }) : button(h(R.Fragment, null, h("small", null, j), values[j]), () => choose(j), { key: j, "aria-pressed": j === i, title: `Coefficient ${j}` })))
         );
       }
-      return { h, button, field, formula, code, p, Icon, Tabs, Switch, Avatar, Variables, Sparkline: R.memo(Sparkline), KeyParts, Polynomial: R.memo(Polynomial) };
+      return { h, button, field, formula, code, p, Icon, Tabs, Switch, Avatar, Variables, Values, ChallengeSampling, Sparkline: R.memo(Sparkline), KeyParts, Polynomial: R.memo(Polynomial) };
     };
   }
 });
@@ -5136,23 +5217,37 @@ var require_contacts = __commonJS({
   "src/contacts.js"(exports2, module2) {
     "use strict";
     var { PQC } = require_pqc();
-    var { ACTIVE_SCHEME: ACTIVE_SCHEME2 } = require_constants();
     var { parameters: parameters2, PARAMETER_SETS } = require_parameters();
+    var DSA = require_mldsa();
     var config2 = require_config();
     var dismissOnBackdrop2 = require_dialog();
     var raw = (key) => Buffer.from(key.bytes).toString("base64");
+    var kemSchemes = Object.keys(PARAMETER_SETS);
+    var nextMode = (schemes, current) => schemes[(schemes.indexOf(current) + 1) % schemes.length];
+    function keyMode(text, detect) {
+      if (!text.trim()) return "No key entered";
+      try {
+        return detect(text);
+      } catch {
+        return "Mode not recognized";
+      }
+    }
     module2.exports = function createContacts(R, ui) {
-      const { h, button, field, p, Icon, Avatar } = ui;
-      return function Contacts({ plugin, channel, keys, view = "contacts", onSelect, onChanged, onClose }) {
-        const [ownKeys, setOwnKeys] = R.useState(keys), [level, setLevel] = R.useState(ACTIVE_SCHEME2);
-        const keyParams = parameters2(level);
+      const { h, button, field, p, formula, Icon, Avatar } = ui;
+      return function Contacts({ plugin, channel, view = "contacts", onSelect, onChanged, onSignatureModeChanged, onClose }) {
+        const [level, setLevel] = R.useState(() => config2.load("active_kem"));
+        const [signatureLevel, setSignatureLevel] = R.useState(() => config2.load("active_dsa"));
+        const [[ownKeys, ownSignature], setOwnKeys] = R.useState([]);
+        const keyParams = parameters2(ownKeys?.scheme || level), sigParams = DSA.parameters(ownSignature?.scheme || signatureLevel);
         const [signatureText, setSignatureText] = R.useState("");
         const tab = view, [query, setQuery] = R.useState("");
         const [rows, setRows] = R.useState(() => plugin.getSavedPartners()), [selected, setSelected] = R.useState(channel || plugin.currentChannel());
-        const [keyText, setKeyText] = R.useState(""), [dkText, setDkText] = R.useState("");
+        const [keyText, setKeyText] = R.useState("");
         const [signatureRevealed, setSignatureRevealed] = R.useState(false);
-        const [revealed, setRevealed] = R.useState(false), [confirmReset, setConfirmReset] = R.useState(false), [confirmRestore, setConfirmRestore] = R.useState(false);
+        const [revealed, setRevealed] = R.useState(false), [confirmReset, setConfirmReset] = R.useState(false);
         const [busy, setBusy] = R.useState(false), [error, setError] = R.useState(""), [notice, setNotice] = R.useState("");
+        const [copied, setCopied] = R.useState({});
+        const copyTimers = R.useRef({});
         const dialog = R.useRef(null), alive = R.useRef(true), pending = R.useRef(false);
         const row = rows.find((r) => r.channel_id === selected);
         const contact = (id2) => {
@@ -5171,6 +5266,7 @@ var require_contacts = __commonJS({
           const unbind = dismissOnBackdrop2(dialog.current, close);
           return () => {
             alive.current = false;
+            for (const timer of Object.values(copyTimers.current)) clearTimeout(timer);
             plugin.dialogs.delete(close);
             unbind();
           };
@@ -5182,8 +5278,15 @@ var require_contacts = __commonJS({
           setNotice("");
         }, [selected, row?.public_encaps, row?.public_signature]);
         R.useEffect(() => {
-          if (level === ACTIVE_SCHEME2) setOwnKeys(keys);
-        }, [keys]);
+          if (tab !== "keys") return;
+          Promise.all([plugin.generateKeys(level), plugin.generateSignatureKeys(signatureLevel)]).then((keys) => {
+            if (alive.current) setOwnKeys(keys);
+          }).catch((e) => {
+            if (alive.current) setError(e.message);
+          });
+        }, []);
+        const contactKem = R.useMemo(() => keyMode(keyText, (text) => parameters2(PQC.createPublicKey(text).asymmetricKeyType).label), [keyText]);
+        const contactDsa = R.useMemo(() => keyMode(signatureText, (text) => DSA.parameters(PQC.readSignatureKey(text).scheme).label), [signatureText]);
         async function run(task) {
           if (pending.current || !alive.current || !plugin.running) return;
           pending.current = true;
@@ -5199,10 +5302,19 @@ var require_contacts = __commonJS({
             if (alive.current) setBusy(false);
           }
         }
-        const copy = (value) => run(async () => {
-          await navigator.clipboard.writeText(value);
-          if (alive.current) setNotice("Copied.");
-        });
+        function copyButton(key, getValue, { className = "", ...props } = {}) {
+          const id2 = `${ownKeys?.scheme}:${ownSignature?.scheme}:${key}`;
+          return button(h(R.Fragment, null, h(Icon, { name: copied[id2] ? "check" : "copy" }), "Copy"), () => run(async () => {
+            await navigator.clipboard.writeText(getValue());
+            if (!alive.current) return;
+            clearTimeout(copyTimers.current[id2]);
+            setCopied((current) => ({ ...current, [id2]: true }));
+            copyTimers.current[id2] = setTimeout(() => {
+              delete copyTimers.current[id2];
+              setCopied((current) => ({ ...current, [id2]: false }));
+            }, 1e3);
+          }), { className: `qc-quiet qc-copy-key ${className}`, ...props });
+        }
         return h(
           "dialog",
           { ref: dialog, className: "qcord-dialog qc-contacts-dialog", "aria-label": tab === "keys" ? "Your keys" : "Contacts", onClose },
@@ -5245,7 +5357,7 @@ var require_contacts = __commonJS({
                 h(
                   "div",
                   { className: "qc-public-keys" },
-                  field("Recipient public key", h("textarea", { rows: 5, value: keyText, disabled: busy, placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: (e) => {
+                  h("div", { className: "qc-key-field" }, field("Recipient public key", h("textarea", { rows: 5, value: keyText, disabled: busy, "aria-describedby": "qc-contact-kem-mode", placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: (e) => {
                     const value = e.target.value;
                     try {
                       const bundle = JSON.parse(value);
@@ -5257,11 +5369,14 @@ var require_contacts = __commonJS({
                     } catch {
                     }
                     setKeyText(value);
-                  } })),
-                  field("Public signature key", h("textarea", { rows: 3, value: signatureText, disabled: busy, placeholder: "Paste their matching ML-DSA public signature key (optional)", onChange: (e) => setSignatureText(e.target.value) }))
+                  } })), h("small", { id: "qc-contact-kem-mode", className: "qc-muted" }, contactKem)),
+                  h(
+                    "div",
+                    { className: "qc-key-field" },
+                    field("Public signature key", h("textarea", { rows: 3, value: signatureText, disabled: busy, "aria-describedby": "qc-contact-dsa-mode", placeholder: "Paste their ML-DSA public signature key (optional)", onChange: (e) => setSignatureText(e.target.value) })),
+                    h("small", { id: "qc-contact-dsa-mode", className: "qc-muted" }, contactDsa)
+                  )
                 ),
-                p("Key length selects the security level automatically: 800, 1184, or 1568 decoded bytes. Save once for this DM."),
-                p("Keep both public keys together for this contact. Signatures are checked against the public signature key you save here."),
                 h(
                   "div",
                   { className: "qc-row" },
@@ -5290,35 +5405,34 @@ var require_contacts = __commonJS({
               { className: "qc-my-keys" },
               h(
                 "div",
-                { className: "qc-row qc-key-toolbar" },
-                button(`${keyParams.label.replace("ML-KEM-", "ML-KEM ")} / ${keyParams.signature}`, () => run(async () => {
-                  const levels = Object.keys(PARAMETER_SETS), next = levels[(levels.indexOf(level) + 1) % levels.length];
-                  const pair = await plugin.generateKeys(next);
-                  if (alive.current) {
-                    setOwnKeys(pair);
-                    setLevel(next);
-                    setRevealed(false);
-                    setSignatureRevealed(false);
-                  }
-                }), { className: "qc-action", "aria-label": "Cycle security level", title: "Click to cycle security levels", disabled: busy })
+                { className: "qc-public-keys qc-key-toolbar" },
+                h(
+                  "div",
+                  { className: "qc-key-mode" },
+                  button(parameters2(level).label, () => setLevel(nextMode(kemSchemes, level)), { className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy }),
+                  ownKeys && level !== ownKeys.scheme && h("small", { className: "qc-muted" }, `Using ${keyParams.label}`)
+                ),
+                h(
+                  "div",
+                  { className: "qc-key-mode" },
+                  button(DSA.parameters(signatureLevel).label, () => setSignatureLevel(nextMode(DSA.schemes, signatureLevel)), { className: "qc-action", "aria-label": "Cycle signature security level", title: "Cycle ML-DSA modes", disabled: busy }),
+                  ownSignature && signatureLevel !== ownSignature.scheme && h("small", { className: "qc-muted" }, `Using ${sigParams.label}`)
+                )
               ),
-              p(`ML-KEM NIST category ${keyParams.category}. Share the encapsulation and signature public keys from the same level.`),
-              p(`Stored in this order: encoded t\u0302, then \u03C1. Together: ${keyParams.publicBytes} bytes / ${4 * Math.ceil(keyParams.publicBytes / 3)} Base64 characters.`),
-              h("p", null, "KeyGen takes random d and computes ", h("span", { className: "qc-inline-math" }, `(\u03C1, \u03C3) = G(d \u2225 byte(${keyParams.k}))`), ". The public seed \u03C1 reconstructs the matrix; secret s and noise e produce the public vector t\u0302."),
               h(
                 "div",
                 { className: "qc-public-keys" },
                 h(
                   "div",
                   { className: "qc-key-field" },
-                  h("div", { className: "qc-label-row" }, h("h3", null, "Public encapsulation key"), button(h(R.Fragment, null, h(Icon, { name: "copy" }), "Copy"), () => copy(raw(ownKeys.publicKey)), { disabled: !ownKeys || busy, className: "qc-quiet" })),
+                  h("div", { className: "qc-label-row" }, h("h3", null, "Public encapsulation key"), copyButton("ek", () => raw(ownKeys.publicKey), { disabled: !ownKeys || busy })),
                   h("textarea", { "aria-label": "Public encapsulation key", readOnly: true, rows: 3, value: ownKeys ? raw(ownKeys.publicKey) : "Generating key\u2026" })
                 ),
                 h(
                   "div",
                   { className: "qc-key-field" },
-                  h("div", { className: "qc-label-row" }, h("h3", null, "Public signature key"), button(h(R.Fragment, null, h(Icon, { name: "copy" }), "Copy"), () => copy(ownKeys.publicSignature), { disabled: !ownKeys || busy, className: "qc-quiet" })),
-                  h("textarea", { "aria-label": "Public signature key", readOnly: true, rows: 3, value: ownKeys?.publicSignature || "Generating signature key\u2026" })
+                  h("div", { className: "qc-label-row" }, h("h3", null, "Public signature key"), copyButton("pk", () => ownSignature.public_signature, { disabled: !ownSignature || busy })),
+                  h("textarea", { "aria-label": "Public signature key", readOnly: true, rows: 3, value: ownSignature?.public_signature || "Generating signature key\u2026" })
                 )
               ),
               h(
@@ -5330,7 +5444,7 @@ var require_contacts = __commonJS({
                   h("div", { className: "qc-label-row" }, h("h3", null, "Private decapsulation key"), h(
                     "div",
                     { className: "qc-key-actions" },
-                    button(h(R.Fragment, null, h(Icon, { name: "copy" }), "Copy"), () => copy(raw(ownKeys.privateKey)), { className: "qc-quiet qc-private-copy", style: { visibility: revealed ? "visible" : "hidden" }, "aria-label": "Copy private key", title: "Copy private key", disabled: !revealed || !ownKeys || busy }),
+                    copyButton("dk", () => raw(ownKeys.privateKey), { className: "qc-private-copy", style: { visibility: revealed ? "visible" : "hidden" }, "aria-label": "Copy private key", title: "Copy private key", disabled: !revealed || !ownKeys || busy }),
                     button(revealed ? "Hide" : "Reveal", () => setRevealed(!revealed), { className: "qc-quiet qc-reveal", disabled: !ownKeys, "aria-label": revealed ? "Hide private key" : "Reveal private key", "aria-expanded": revealed })
                   )),
                   h(
@@ -5347,13 +5461,13 @@ var require_contacts = __commonJS({
                   h("div", { className: "qc-label-row" }, h("h3", null, "Private signature key"), h(
                     "div",
                     { className: "qc-key-actions" },
-                    button(h(R.Fragment, null, h(Icon, { name: "copy" }), "Copy"), () => copy(ownKeys.privateSignature), { className: "qc-quiet qc-signature-copy", style: { visibility: signatureRevealed ? "visible" : "hidden" }, "aria-label": "Copy private signature key", disabled: !signatureRevealed || !ownKeys || busy }),
-                    button(signatureRevealed ? "Hide" : "Reveal", () => setSignatureRevealed(!signatureRevealed), { className: "qc-quiet qc-reveal", disabled: !ownKeys, "aria-label": signatureRevealed ? "Hide private signature key" : "Reveal private signature key", "aria-expanded": signatureRevealed })
+                    copyButton("sk", () => ownSignature.private_signature, { className: "qc-signature-copy", style: { visibility: signatureRevealed ? "visible" : "hidden" }, "aria-label": "Copy private signature key", disabled: !signatureRevealed || !ownSignature || busy }),
+                    button(signatureRevealed ? "Hide" : "Reveal", () => setSignatureRevealed(!signatureRevealed), { className: "qc-quiet qc-reveal", disabled: !ownSignature, "aria-label": signatureRevealed ? "Hide private signature key" : "Reveal private signature key", "aria-expanded": signatureRevealed })
                   )),
                   h(
                     "div",
-                    { className: "qc-private-key", "data-revealed": signatureRevealed, onClick: () => ownKeys && setSignatureRevealed(true) },
-                    h("textarea", { "aria-label": "Private signature key", "aria-hidden": !signatureRevealed, tabIndex: signatureRevealed ? 0 : -1, readOnly: true, rows: 3, value: ownKeys?.privateSignature || "", onCopy: (e) => {
+                    { className: "qc-private-key", "data-revealed": signatureRevealed, onClick: () => ownSignature && setSignatureRevealed(true) },
+                    h("textarea", { "aria-label": "Private signature key", "aria-hidden": !signatureRevealed, tabIndex: signatureRevealed ? 0 : -1, readOnly: true, rows: 3, value: ownSignature?.private_signature || "", onCopy: (e) => {
                       if (!signatureRevealed) e.preventDefault();
                     } })
                   )
@@ -5361,54 +5475,72 @@ var require_contacts = __commonJS({
               ),
               h(
                 "details",
-                { className: "qc-restore" },
-                h("summary", null, h(Icon, { name: "chevron" }), "Restore a private key"),
-                field("Private key to restore", h("textarea", { rows: 2, value: dkText, onChange: (e) => {
-                  setDkText(e.target.value);
-                  setConfirmRestore(false);
-                } })),
-                confirmRestore && p("This replaces your current identity. Keep a backup of the old key."),
-                button(confirmRestore ? "Confirm replacement" : "Restore key", () => {
-                  if (!confirmRestore) {
-                    setConfirmRestore(true);
-                    return;
-                  }
-                  run(async () => {
-                    const privateKey = PQC.createPrivateKey(dkText), publicKey = PQC.createPublicKey(privateKey);
-                    const test = await PQC.encapsulate(publicKey), recovered = await PQC.decapsulate(privateKey, test.ciphertext);
-                    try {
-                      if (!recovered.equals(test.sharedKey)) throw new Error("This key did not pass its local check.");
-                    } finally {
-                      recovered.fill(0);
-                      test.sharedKey.fill(0);
-                      test.m.fill(0);
-                    }
-                    if (!alive.current || !plugin.running) return;
-                    const scheme = privateKey.asymmetricKeyType;
-                    config2.saveKeySet(scheme, { public_encaps: raw(publicKey), private_decaps: raw(privateKey) });
-                    plugin.session = {};
-                    for (const pair of plugin.keyPairs.values()) pair.privateKey.bytes.fill(0);
-                    plugin.keyPairs.clear();
-                    plugin.keyTasks.clear();
-                    plugin.attachments?.clear();
-                    const restoredKeys = await plugin.generateKeys(scheme);
-                    setLevel(scheme);
-                    setOwnKeys(restoredKeys);
-                    onChanged();
-                    plugin.scheduleMount();
-                    setDkText("");
-                    setConfirmRestore(false);
-                    setNotice("Key restored. Share its public key with your contacts.");
-                  });
-                }, { disabled: busy || !dkText.trim(), className: "qc-quiet" })
+                { className: "qc-keygen" },
+                h("summary", null, h(Icon, { name: "chevron" }), "How KeyGen makes these keys"),
+                h(
+                  "section",
+                  null,
+                  h("h3", null, `${keyParams.label} \xB7 Encapsulation and decapsulation`),
+                  h("small", null, `NIST category ${keyParams.category}`),
+                  h(
+                    "ol",
+                    null,
+                    h("li", null, p("Draw d and z. The browser\u2019s secure random generator supplies 32 bytes for each. d builds the key pair. z stays in the private key for decapsulation fallback.")),
+                    h(
+                      "li",
+                      null,
+                      p("Append the matrix dimension k to d and hash the result. Split the 64-byte output into two 32-byte seeds, \u03C1 and \u03C3."),
+                      formula(`(\u03C1, \u03C3) = SHA3-512(d \u2225 Byte(${keyParams.k}))`),
+                      p(`Byte(${keyParams.k}) is one byte, 0x0${keyParams.k}. The symbol \u2225 means append.`)
+                    ),
+                    h("li", null, p("Build A from \u03C1. Sample the secret vector s and noise vector e from \u03C3. Compute t = As + e. The public key packs t\u0302, the NTT form of t, followed by \u03C1. The private key keeps the secret needed to recover K."))
+                  )
+                ),
+                h(
+                  "section",
+                  null,
+                  h("h3", null, `${sigParams.label} \xB7 Signing and verification`),
+                  h("small", null, `NIST category ${sigParams.category}`),
+                  h(
+                    "ol",
+                    null,
+                    h(
+                      "li",
+                      null,
+                      p("Draw a fresh 32-byte random seed \u03BE (xi). Append the row and column counts k and \u2113 as one byte each, then expand with SHAKE256."),
+                      formula(`(\u03C1, \u03C1\u2032, K) = SHAKE256(\u03BE \u2225 Byte(${sigParams.k}) \u2225 Byte(${sigParams.l}), 128 bytes)`)
+                    ),
+                    h(
+                      "li",
+                      null,
+                      p("Build A from \u03C1 and sample the small secret vectors s\u2081 and s\u2082 from \u03C1\u2032. Compute t and split each coefficient into a high part t\u2081 and a low part t\u2080."),
+                      formula("t = As\u2081 + s\u2082 = t\u2081 \xB7 2\u1D48 + t\u2080"),
+                      p("Here d = 13 is the number of low bits.")
+                    ),
+                    h("li", null, p("Share \u03C1 and t\u2081 as the verification key. The private signing key keeps s\u2081, s\u2082 and t\u2080, along with \u03C1, a secret seed K for signing, and the public key hash tr."))
+                  )
+                )
               ),
-              h("div", { className: "qc-reset-area" }, confirmReset ? h(
+              h(
                 "div",
-                { className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset" },
-                h("strong", null, "Reset keys and clear config?"),
-                p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
-                h("div", { className: "qc-row" }, button("Cancel", () => setConfirmReset(false), { disabled: busy }), button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Reset keys"), () => run(() => plugin.clearConfig()), { className: "qc-danger", disabled: busy }))
-              ) : button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Clear config & reset key"), () => setConfirmReset(true), { className: "qc-danger", disabled: busy }))
+                { className: "qc-reset-area qc-key-footer" },
+                confirmReset ? h(
+                  "div",
+                  { className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset" },
+                  h("strong", null, "Reset keys and clear config?"),
+                  p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
+                  h("div", { className: "qc-row" }, button("Cancel", () => setConfirmReset(false), { disabled: busy }), button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Reset keys"), () => run(() => plugin.clearConfig()), { className: "qc-danger", disabled: busy }))
+                ) : button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Clear config & reset key"), () => setConfirmReset(true), { className: "qc-danger", disabled: busy }),
+                !confirmReset && button("Apply", () => run(async () => {
+                  const keys = await plugin.applyKeyModes(level, signatureLevel);
+                  if (!alive.current) return;
+                  setOwnKeys(keys);
+                  setRevealed(false);
+                  setSignatureRevealed(false);
+                  if (signatureLevel !== ownSignature.scheme) onSignatureModeChanged();
+                  setNotice("Key modes applied.");
+                }), { className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || level === ownKeys.scheme && signatureLevel === ownSignature.scheme })
+              )
             ),
             (error || notice || busy) && h("div", { className: "qc-feedback" }, h("div", { role: "alert", className: "qc-error" }, error), h("div", { role: "status" }, busy ? "Working\u2026" : notice))
           )
@@ -5426,18 +5558,28 @@ var require_settings = __commonJS({
     var { sha3_256: sha3_2562, sha3_512: sha3_5122 } = (init_sha3(), __toCommonJS(sha3_exports));
     var { ACTIVE_SCHEME: ACTIVE_SCHEME2, MAX_DECODED_FILE_SIZE } = require_constants();
     var { parameters: parameters2 } = require_parameters();
+    var DSA = require_mldsa();
+    var config2 = require_config();
     var M = require_mlkem();
     var createUI = require_ui();
     var createContacts = require_contacts();
     var dismissOnBackdrop2 = require_dialog();
     var hex = (bytes) => Buffer.from(bytes).toString("hex");
-    var stages = ["Recipient key", "Derive K", "Construct u, v", "Message & attach"];
+    var messageStep = 3;
+    var signatureStep = 4;
+    var stages = ["Recipient key", "Derive K", "Construct u, v", "Write message", "Sign & attach"];
     module2.exports = function getSettingsPanel2(plugin, { onClose } = {}) {
       const R = BdApi.React, ui = createUI(R);
-      const { h, p, button, field, formula, code, Icon, Tabs, Switch, Avatar, Variables, Sparkline, KeyParts, Polynomial } = ui;
+      const { h, p, button, field, formula, code, Icon, Tabs, Switch, Avatar, Variables, Values, ChallengeSampling, Sparkline, KeyParts, Polynomial } = ui;
       const math = (text) => h("code", { className: "qc-code qc-math", role: "math" }, text);
       const Contacts = createContacts(R, ui);
       const split2 = (left, right, className = "") => h("div", { className: `qc-split ${className}` }, h("section", { className: "qc-explanation" }, left), h("section", { className: "qc-visual" }, right));
+      const jsonPreview = (wire, title, label) => h(
+        R.Fragment,
+        null,
+        h("div", { className: "qc-label-row" }, h("strong", null, title), h("small", { className: "qc-muted" }, `${Buffer.byteLength(wire).toLocaleString()} bytes`)),
+        h("pre", { className: "qc-json", tabIndex: 0, "aria-label": label }, wire)
+      );
       function OpenedMessage({ result, onDismiss }) {
         const dialog = R.useRef(null);
         R.useEffect(() => {
@@ -5470,19 +5612,21 @@ var require_settings = __commonJS({
       function Panel() {
         const [step, setStep] = R.useState(0), [text, setText] = R.useState("");
         const [channel, setChannel] = R.useState(() => plugin.currentChannel() || "");
-        const [partners, setPartners] = R.useState(() => plugin.getSavedPartners()), [keys, setKeys] = R.useState(null);
+        const [partners, setPartners] = R.useState(() => plugin.getSavedPartners());
         const [draft, setDraft] = R.useState(null), [messageReady, setMessageReady] = R.useState(false);
+        const [signedDraft, setSignedDraft] = R.useState(null);
         const [opened, setOpened] = R.useState(null), [contactsTab, setContactsTab] = R.useState(null);
         const [busy, setBusy] = R.useState(false), [error, setError] = R.useState(""), [notice, setNotice] = R.useState("");
         const [attached, setAttached] = R.useState(false), [stopped, setStopped] = R.useState(!plugin.running);
         const [autoVerify, setAutoVerify] = R.useState(plugin.autoVerify === true);
         const [saveReceipts, setSaveReceipts] = R.useState(plugin.saveReceipts);
         const [autoEncrypt, setAutoEncrypt] = R.useState(plugin.autoEncrypt), [autoDecrypt, setAutoDecrypt] = R.useState(plugin.autoDecrypt);
+        const [signaturePart, setSignaturePart] = R.useState("z"), [signatureIndex, setSignatureIndex] = R.useState(0);
         const [keyTab, setKeyTab] = R.useState("matrix"), [part, setPart] = R.useState("u");
         const [vectorIndex, setVectorIndex] = R.useState(0), [matrixCell, setMatrixCell] = R.useState(0), [coefficient, setCoefficient] = R.useState(0);
         const alive = R.useRef(true), ticket = R.useRef(0), pending = R.useRef(false), preview = R.useRef(null), filePicker = R.useRef(null);
         const row = partners.find((r) => r.channel_id === channel);
-        const scheme = row?.key_algorithm || ACTIVE_SCHEME2, params = parameters2(scheme), { k, du, dv } = params;
+        const scheme = row?.key_algorithm || config2.load("active_kem") || ACTIVE_SCHEME2, params = parameters2(scheme), { k, du, dv } = params;
         const indices = Array.from({ length: k }, (_, i) => i);
         const profile = row ? plugin.getPartnerProfile(row.user_id) : null;
         const publicInfo = R.useMemo(() => row ? M.publicTrace(PQC.createPublicKey(row.public_encaps).bytes, scheme) : null, [row?.public_encaps]);
@@ -5495,19 +5639,22 @@ var require_settings = __commonJS({
             kr.fill(0);
           }
         }, [draft?.trace.m, draft?.public_encaps]);
+        const signing = R.useMemo(() => {
+          if (step !== signatureStep || !signedDraft) return null;
+          return plugin.verifyFileSignature({ file: signedDraft.packet, scheme: signedDraft.scheme, channelId: channel, source: "Saved sender K" }, true, true).trace;
+        }, [step, signedDraft]);
         R.useEffect(() => {
           const stop = () => {
             alive.current = false;
             ticket.current++;
             M.wipe(preview.current);
             setDraft(null);
-            setKeys(null);
+            setSignedDraft(null);
             setStopped(true);
           };
-          const reset = (value) => {
+          const reset = () => {
             invalidate();
             setPartners([]);
-            setKeys(value);
             setText("");
             setOpened(null);
             setContactsTab(null);
@@ -5534,20 +5681,19 @@ var require_settings = __commonJS({
         }, []);
         R.useEffect(() => {
           let active = true;
-          plugin.generateKeys().then((value) => {
-            if (active && alive.current) setKeys(value);
-          }).catch((e) => {
+          Promise.all([plugin.generateKeys(), plugin.generateSignatureKeys()]).catch((e) => {
             if (active && alive.current) setError(e.message);
           });
           return () => {
             active = false;
           };
-        }, [partners]);
+        }, []);
         function invalidate() {
           ticket.current++;
           M.wipe(preview.current);
           preview.current = null;
           setDraft(null);
+          setSignedDraft(null);
           setMessageReady(false);
           setAttached(false);
           setError("");
@@ -5576,7 +5722,7 @@ var require_settings = __commonJS({
           }
           invalidate();
           const request = ++ticket.current;
-          const result = await plugin.prepareEncapsulation(channel, scheme, text);
+          const result = await plugin.prepareEncapsulation(channel, scheme, text, { sign: false });
           if (!alive.current || request !== ticket.current) {
             M.wipe(result);
             return;
@@ -5588,6 +5734,20 @@ var require_settings = __commonJS({
         }
         const navigate = (value) => {
           if (value === step) return;
+          if (value === signatureStep && !draft) {
+            run(() => prepare(messageStep));
+            return;
+          }
+          if (value === signatureStep && messageReady && !signedDraft) {
+            run(async () => {
+              const request = ticket.current;
+              const { scheme: signatureScheme } = await plugin.generateSignatureKeys();
+              if (!alive.current || request !== ticket.current) return;
+              setSignedDraft(plugin.serializeDraft(draft, { signatureScheme }));
+              setStep(value);
+            });
+            return;
+          }
           if (value === 0 || draft) {
             setStep(value);
             return;
@@ -5604,8 +5764,9 @@ var require_settings = __commonJS({
           setAttached(false);
           setError("");
           setMessageReady(false);
+          setSignedDraft(null);
           try {
-            const next = plugin.updateDraftMessage(preview.current, value);
+            const next = plugin.updateDraftMessage(preview.current, value, { sign: false });
             preview.current = next;
             setDraft(next);
             setMessageReady(value.length > 0);
@@ -5625,7 +5786,7 @@ var require_settings = __commonJS({
               h("h3", null, "Read the recipient's key"),
               formula("ek = ByteEncode\u2081\u2082(t\u0302) \u2225 \u03C1"),
               h(KeyParts, { k }),
-              p(`The first ${384 * k} bytes encode t\u0302; the last 32 bytes are the seed \u03C1 for the ${k} \xD7 ${k} matrix. Each polynomial takes 384 bytes, so (key length \u2212 32) / 384 gives k. Lengths 800 / 1184 / 1568 identify ML-KEM-512 / 768 / 1024. This recipient uses ${params.label}.`),
+              p(`This recipient uses ${params.label} (NIST category ${params.category}). The first ${384 * k} bytes encode t\u0302; the last 32 bytes are the seed \u03C1 for the ${k} \xD7 ${k} matrix. Each polynomial takes 384 bytes, so (key length \u2212 32) / 384 gives k. Lengths 800 / 1184 / 1568 identify ML-KEM-512 / 768 / 1024.`),
               math("\xC2[i,j] = SampleNTT(\u03C1 \u2225 byte(j) \u2225 byte(i))"),
               !row && button("Add recipient's public key", () => setContactsTab("contacts"), { className: "qc-primary" })
             ),
@@ -5652,11 +5813,11 @@ var require_settings = __commonJS({
               p("m is 32 fresh random bytes from the browser\u2019s cryptographically secure random generator (crypto.getRandomValues). Sample fresh m draws a new value and rebuilds the encapsulation."),
               formula("(K, r) = G(m \u2225 H(ek))"),
               p("Hash the entire public key. Split G's 64-byte output: the first 32 bytes are K; the last 32 are the noise seed r."),
+              button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Sample fresh m"), () => run(() => prepare(1, true)), { disabled: busy, className: "qc-action", title: "Generate fresh randomness and rebuild this encapsulation" }),
               formula("\u03BC = Decompress\u2081(ByteDecode\u2081(m))"),
-              p("\u03BC encodes m as 256 coefficients: a 0 bit becomes 0, a 1 bit becomes 1665."),
-              button(h(R.Fragment, null, h(Icon, { name: "reset" }), "Sample fresh m"), () => run(() => prepare(1, true)), { disabled: busy, className: "qc-action", title: "Generate fresh randomness and rebuild this encapsulation" })
+              p("\u03BC encodes m as 256 coefficients: a 0 bit becomes 0, a 1 bit becomes 1665.")
             ),
-            h(R.Fragment, null, h("div", { className: "qc-secret-values" }, code(`m \xB7 ${hex(draft.trace.m)}`), code(`K \xB7 ${derived.k}`), code(`r \xB7 ${derived.r}`)), h(Polynomial, { values: draft.trace.mu, name: "\u03BC \xB7 encoded m" }))
+            h(R.Fragment, null, h(Values, { items: [["Random input m", hex(draft.trace.m)], ["Shared key K", derived.k], ["Sampling seed r", derived.r]] }), h(Polynomial, { values: draft.trace.mu, name: "\u03BC \xB7 encoded m" }))
           );
         }
         if (step === 2 && draft) {
@@ -5666,21 +5827,20 @@ var require_settings = __commonJS({
             h(
               R.Fragment,
               null,
-              h(Variables, { items: [["r", "32-byte sampling seed from (K, r)"], ["\xC2 / t\u0302", "recipient public polynomials in NTT form"], ["y / e\u2081 / e\u2082", `${k} / ${k} / 1 polynomials, sampled from r`], ["\u03BC", "m encoded as coefficients 0 or 1665"]] }),
+              h(Variables, { items: [["r", "32-byte sampling seed from step 2"], ["\xC2 / t\u0302", "recipient public polynomials in NTT form"], ["u / v", `${k} polynomials / one polynomial`], ["\u03BC", "m encoded as coefficients 0 or 1665"]] }),
               h(
                 "section",
                 { className: "qc-sampling", "aria-label": "Noise sampling from r" },
-                h("div", { className: "qc-seed-row" }, h("strong", null, "Seed r"), h("code", { "aria-label": "Sampling seed r" }, derived.r)),
-                h("div", { className: "qc-noise-paths" }, [[`y[0..${k - 1}]`, indices.join(", ")], [`e\u2081[0..${k - 1}]`, indices.map((i2) => k + i2).join(", ")], ["e\u2082", String(2 * k)]].map(([symbol, nonces]) => h("div", { key: symbol }, h("strong", null, symbol), h("small", null, `Nonce N = ${nonces}`)))),
-                h("div", { className: "qc-sampling-equation", role: "math" }, `y uses CBD with \u03B7=${params.eta1}; e\u2081 and e\u2082 use \u03B7=${params.eta2}. Each has its own nonce.`),
-                h("small", null, "r is a seed, not the vector y. Then compute \u0177 = NTT(y).")
+                h("h3", null, "Sample the mask and noise"),
+                h("small", null, "PRF expands r using counter N. CBD maps the bytes to small coefficients."),
+                h("div", { className: "qc-noise-paths" }, [["y", "Mask for u and v", params.eta1, indices.join(", ")], ["e\u2081", "Noise for u", params.eta2, indices.map((i2) => k + i2).join(", ")], ["e\u2082", "Noise for v", params.eta2, String(2 * k)]].map(([symbol, purpose, eta, nonces]) => h("div", { key: symbol }, h("strong", null, symbol), h("span", null, purpose), h("span", null, `CBD \u03B7 = ${eta}`), h("small", null, `Nonce N = ${nonces}`))))
               ),
               h(
                 "div",
                 { className: "qc-construction-equations" },
                 formula("u = NTT\u207B\xB9(\xC2\u1D40 \u2218 \u0177) + e\u2081"),
                 formula("v = NTT\u207B\xB9(t\u0302\u1D40 \u2218 \u0177) + \u03BC + e\u2082"),
-                h("small", null, "\u2218 multiplies in the NTT domain. Coefficients are modulo 3329.")
+                h("small", null, "Both products use \u0177 = NTT(y). Add the noise after the inverse NTT.")
               ),
               math(part === "u" ? `u[${i}][${j}] = (${product} + ${t.e1[i][j]}) mod 3329 = ${values[j]}` : `v[${j}] = (${product} + ${t.mu[j]} + ${t.e2[j]}) mod 3329 = ${values[j]}`),
               h("div", { className: "qc-compression" }, h("span", null, "Compressed for the file"), h("strong", null, `${values[j]} \u2192 ${M.compress(values[j], part === "u" ? du : dv)}`), h("small", null, `${part === "u" ? du : dv} bits`)),
@@ -5691,6 +5851,7 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
             h(
               R.Fragment,
               null,
+              h(Values, { items: [["Sampling seed r", derived.r]] }),
               h(Tabs, { label: "Ciphertext components", items: [["u", "Compute u"], ["v", "Compute v"]], value: part, onChange: setPart }),
               part === "u" ? vectorTiles(t.u, "u", i, setVectorIndex) : h("figure", { className: "qc-single-polynomial", "aria-label": "v polynomial overview" }, h("figcaption", null, h("strong", null, "v"), h("small", null, "One polynomial \xB7 256 coefficients")), h(Sparkline, { values: t.v })),
               h(Polynomial, { values, name: part === "u" ? `u[${i}] \xB7 before compression` : "v \xB7 before compression", index: j, onIndexChange: setCoefficient }),
@@ -5699,7 +5860,87 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
             "qc-construction"
           );
         }
-        if (step === 3 && draft) {
+        if (step === signatureStep && !signedDraft) {
+          content = split2(p("Write a message in step 4 to create and review its signature."));
+        }
+        if (step === signatureStep && signedDraft && signing) {
+          const sigma = signedDraft.packet.signature_sigma, sp = DSA.parameters(DSA.schemeOf(sigma));
+          const selected = Math.min(signatureIndex, (signaturePart === "z" ? sp.l : sp.k) - 1);
+          const values = signaturePart === "z" ? sigma.z[selected] : signaturePart === "h" ? Array.from({ length: 256 }, (_, i) => Number(sigma.h[selected].includes(i))) : signing.c;
+          const explanations = {
+            z: h(
+              R.Fragment,
+              null,
+              h("h3", null, "How the signature is made"),
+              p("Start with a temporary signing mask y. Multiply it by the public matrix A and keep the high bits as the commitment. Hash that commitment together with the message representative \u03BC to get the challenge seed c\u0303."),
+              p("Turn the seed into a challenge c, then use c and the signing secret s\u2081 to make the response z. The mask y hides the secret contribution. The attachment carries c\u0303, z, and hints h that help recover the commitment."),
+              h(Variables, { items: [["y", "temporary private ML-DSA mask"], ["s\u2081", "secret vector from KeyGen"], ["c", "challenge polynomial"], ["z", "masked response"]] }),
+              formula("z = y + cs\u2081"),
+              h(
+                "details",
+                { className: "qc-signature-math" },
+                h("summary", null, h(Icon, { name: "chevron" }), "Why the response works"),
+                p("With the full key vector t = As\u2081 + s\u2082, subtracting ct from Az cancels the terms containing As\u2081. That leaves Ay with a small correction."),
+                formula("Az \u2212 ct = A(y + cs\u2081) \u2212 c(As\u2081 + s\u2082)"),
+                formula("Az \u2212 ct = Ay \u2212 cs\u2082")
+              )
+            ),
+            h: h(
+              R.Fragment,
+              null,
+              h("h3", null, "Help the verifier recover the commitment"),
+              p("The verifier starts with the rounded public key, so some of the reconstructed high bits need an adjustment. The signer adds hints h that mark where to adjust them. UseHint uses those marks to recover the commitment."),
+              h(Variables, { items: [["t\u2081 / t\u2080", "high part / low part of t"], ["w\u2032", "verifier\u2019s approximate commitment"], ["h", "positions that need an adjustment"], ["w\u2032\u2081", "recovered high bits"]] }),
+              formula("w\u2032\u2081 = UseHint(h, w\u2032)"),
+              h(
+                "details",
+                { className: "qc-signature-math" },
+                h("summary", null, h(Icon, { name: "chevron" }), "How the signer computes the hints"),
+                p("The rounded public vector adds ct\u2080 to the approximation. MakeHint marks the positions where subtracting it changes the high bits."),
+                formula("w\u2032 = Az \u2212 c \xB7 t\u2081 \xB7 2\u1D48 = w \u2212 cs\u2082 + ct\u2080"),
+                formula("h = MakeHint(\u2212ct\u2080, w\u2032)")
+              )
+            ),
+            c: h(
+              R.Fragment,
+              null,
+              h("h3", null, "Bind the challenge to the message"),
+              p("Pack the high bits w\u2081 into bytes with w\u2081Encode. Hash \u03BC, the message representative, together with those bytes to get the challenge seed c\u0303."),
+              h(Variables, { items: [["\u03BC", "hash of the public key hash and formatted envelope"], ["w\u2081", "high bits of the commitment product Ay"], ["c\u0303", `${sp.challengeBytes}-byte challenge seed`], ["c", "challenge polynomial derived from c\u0303"]] }),
+              formula("w = Ay,   w\u2081 = HighBits(w)"),
+              formula("c\u0303 = H(\u03BC \u2225 w\u2081Encode(w\u2081), \u03BB/4)"),
+              h(ChallengeSampling, { tau: sp.tau })
+            ),
+            file: h(
+              R.Fragment,
+              null,
+              h("h3", null, "Review the signed attachment"),
+              p("The file carries the encrypted message and three signature values. The challenge seed c\u0303 ties the signature to the message. The response z and hints h let the recipient rebuild the commitment using your saved public signature key."),
+              p("Attach .qcord stages this exact file in Discord.")
+            )
+          };
+          content = split2(
+            explanations[signaturePart],
+            h(
+              R.Fragment,
+              null,
+              h(Tabs, { label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment JSON"]], value: signaturePart, onChange: (value) => {
+                setSignaturePart(value);
+                setSignatureIndex(0);
+              } }),
+              signaturePart === "file" ? jsonPreview(signedDraft.wire, "Attachment preview", "Exact attachment JSON") : h(
+                R.Fragment,
+                null,
+                h(Values, { items: [["Message representative \u03BC", hex(signing.mu)], ["Challenge seed c\u0303", hex(Buffer.from(sigma.c_tilde, "base64"))]] }),
+                signaturePart !== "c" && h("div", { className: "qc-row qc-verification-rows", "aria-label": "Signature polynomial" }, Array.from({ length: signaturePart === "z" ? sp.l : sp.k }, (_, i) => button(`${signaturePart}[${i}]`, () => setSignatureIndex(i), { key: i, "aria-pressed": selected === i }))),
+                h(Polynomial, { values, name: signaturePart === "c" ? "c \xB7 sparse challenge" : `${signaturePart}[${selected}] \xB7 ${signaturePart === "z" ? "masked response" : "hint bits"}`, signed: signaturePart !== "h", modulus: signaturePart === "h" ? 2 : DSA.Q }),
+                p(signaturePart === "h" ? `${sigma.h[selected].length} hint bits set. Stored as positions: ${sigma.h[selected].join(", ") || "none"}.` : signaturePart === "c" ? `${sp.tau} nonzero coefficients, each +1 or \u22121, derived from c\u0303.` : `${sp.l} response polynomials, each with 256 signed coefficients.`)
+              )
+            ),
+            "qc-signing"
+          );
+        }
+        if (step === messageStep && draft) {
           content = split2(
             h(
               R.Fragment,
@@ -5709,9 +5950,9 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
               field("Message", h("textarea", { className: "qc-message-input", rows: 5, maxLength: 64e3, value: text, disabled: busy, placeholder: "Your message\u2026 Discord Markdown is supported.", onChange: (e) => editMessage(e.target.value) })),
               math("AES-256-GCM(K, nonce, message) \u2192 ciphertext + tag"),
               p("One attachment carries u, v, and the encrypted message. Your saved K reopens sent files when Save receipts is on; the recipient uses their private key."),
-              h("span", { className: "qc-muted" }, "AES-GCM is Qcord's message layer. ML-KEM follows FIPS 203.")
+              p("Each edit encrypts the text with a fresh nonce. Select Next to sign the encrypted message.")
             ),
-            h(R.Fragment, null, h("div", { className: "qc-label-row" }, h("strong", null, "Attachment preview"), h("small", { className: "qc-muted" }, `${Buffer.byteLength(draft.wire).toLocaleString()} bytes`)), h("pre", { className: "qc-json", tabIndex: 0, "aria-label": "Exact attachment JSON" }, draft.wire))
+            jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON")
           );
         }
         if (stopped) return h("div", { className: "qc-panel" }, p("Qcord is stopped. Enable it and reopen the panel."));
@@ -5750,23 +5991,35 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
                 if (alive.current) setOpened(result);
               });
             } }),
-            step < 3 ? button("Next", () => navigate(step + 1), { className: "qc-primary", disabled: busy || !row }) : button(attached ? "Attached" : "Attach .qcord", () => run(async () => {
-              await plugin.stageDraft(draft);
+            step < signatureStep ? button("Next", () => navigate(step + 1), { className: "qc-primary", disabled: busy || !row || step === messageStep && !messageReady }) : button(attached ? "Attached" : "Attach .qcord", () => run(async () => {
+              await plugin.stageDraft(signedDraft);
               if (alive.current) {
                 setAttached(true);
                 setNotice("Ready in Discord. Press Send to share.");
               }
-            }), { className: "qc-primary", disabled: busy || attached || !draft || !messageReady })
+            }), { className: "qc-primary", disabled: busy || attached || !signedDraft })
           ),
           opened && h(OpenedMessage, { result: opened, onDismiss: () => setOpened(null) }),
-          contactsTab && h(Contacts, { key: contactsTab, plugin, channel, keys, view: contactsTab, onClose: () => setContactsTab(null), onChanged: refreshed, onSelect: (id2) => {
-            invalidate();
-            setChannel(id2);
-            setVectorIndex(0);
-            setMatrixCell(0);
-            setPartners(plugin.getSavedPartners());
-            setStep(0);
-          } })
+          contactsTab && h(Contacts, {
+            key: contactsTab,
+            plugin,
+            channel,
+            view: contactsTab,
+            onClose: () => setContactsTab(null),
+            onChanged: refreshed,
+            onSignatureModeChanged: () => {
+              setSignedDraft(null);
+              if (step === signatureStep) setStep(messageStep);
+            },
+            onSelect: (id2) => {
+              invalidate();
+              setChannel(id2);
+              setVectorIndex(0);
+              setMatrixCell(0);
+              setPartners(plugin.getSavedPartners());
+              setStep(0);
+            }
+          })
         );
       }
       return h(Panel);
@@ -5791,7 +6044,7 @@ var require_InterVariable = __commonJS({
 // src/styles.css
 var require_styles = __commonJS({
   "src/styles.css"(exports2, module2) {
-    module2.exports = '/* Quiet surfaces, consistent controls, no animated glow or decorative motion. */\r\n.qcord-dialog {\r\n    width: min(1160px, 94vw); height: min(740px, 90dvh); max-width: 96vw; max-height: 94dvh;\r\n    padding: 0; margin: auto; border: 1px solid #ffffff1b; border-radius: 14px; overflow: hidden;\r\n    color: #f1f3f5; color-scheme: dark; background: #111111 linear-gradient(180deg, #0f0f0f, #1d1f21);\r\n    box-shadow: 0 24px 80px #0007, 0 0 0 1px #0003;\r\n}\r\n.qcord-dialog::backdrop { background: #0b0b0b65; }\r\n.qcord-dialog[data-covered="true"] { background: transparent; border-color: transparent; box-shadow: none; }\r\n.qcord-dialog[data-covered="true"]::backdrop { background: transparent; }\r\n.qcord-dialog[data-covered="true"] > .qc-panel > :not(dialog) { visibility: hidden; }\r\n.qc-panel {\r\n    --qc-text: #eee; --qc-muted: #a7a5ab;\r\n    --qc-line: #ffffff12; --qc-surface: #ffffff04; --qc-empty: #101010;\r\n    --qc-accent: #65abd0; --qc-graph: #65abd0;\r\n    --qc-font: "Qcord Inter", Inter, system-ui, sans-serif;\r\n    display: flex; flex-direction: column; gap: 18px; width: 100%; height: 100%; min-height: 0;\r\n    padding: 22px; box-sizing: border-box; color: var(--qc-text); background: transparent;\r\n    font: 14px/1.5 var(--qc-font); text-align: left; font-optical-sizing: auto;\r\n}\r\n.qc-composer { min-height: min(640px, 90dvh); }\r\n.qcord-dialog > .qc-composer { min-height: 0; }\r\n.qc-panel *, .qc-panel *::before, .qc-panel *::after { box-sizing: border-box; }\r\n.qc-panel ::-webkit-scrollbar { width: 0; height: 6px; }\r\n.qc-panel ::-webkit-scrollbar-track { background: transparent; }\r\n.qc-panel ::-webkit-scrollbar-thumb { background: #65abd04a; border-radius: 8px; }\r\n.qc-panel ::-webkit-scrollbar-thumb:hover { background: #65abd07a; }\r\n.qc-panel h2, .qc-panel h3, .qc-panel p, .qc-panel figure, .qc-panel dl { margin: 0; }\r\n.qc-panel h3 { font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -.015em; }\r\n.qc-panel p { font-size: 13px; line-height: 1.65; color: var(--qc-muted); text-wrap: pretty; }\r\n.qc-panel small, .qc-muted { font-size: 11px; color: var(--qc-muted); }\r\n.qc-panel button {\r\n    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px;\r\n    padding: 8px 13px; border: 1px solid var(--qc-line); border-radius: 7px;\r\n    background: #1a1a1a; color: var(--qc-text); font: inherit; font-size: 12px; line-height: 1.3;\r\n    cursor: pointer; transition: transform 120ms cubic-bezier(.23,1,.32,1), background-color 140ms ease, border-color 140ms ease;\r\n}\r\n.qc-panel button:active:not(:disabled):not(:focus-visible) { transform: scale(.98); }\r\n.qc-panel button:disabled { opacity: .38; cursor: default; }\r\n.qc-panel button, .qc-panel button *, .qcord-button, .qcord-button *, .qcord-download { user-select: none; -webkit-user-select: none; }\r\n.qc-panel :focus-visible { outline: 2px solid var(--qc-accent); outline-offset: 3px; }\r\n.qc-panel textarea:focus, .qc-panel input[type="search"]:focus, .qc-panel input[type="text"]:focus { border-color: var(--qc-line); outline: none; box-shadow: none; }\r\n.qc-panel .qc-message-input:focus { border-color: var(--qc-line); outline: 0; outline-offset: 0; box-shadow: none; }\r\n.qc-panel button:focus-visible, .qc-switch:focus-visible .qc-switch-track > span { transition: none; }\r\n.qc-panel .qc-primary { background: #21668d; border-color: #3b87b0; color: #f1f3f5; font-weight: 600; }\r\n.qc-panel .qc-danger { background: #a93643; border-color: #d4596666; color: #fff; }\r\n.qc-panel .qc-quiet { border-color: transparent; background: transparent; color: var(--qc-muted); }\r\n.qc-panel .qc-action { align-self: flex-start; color: #f1f3f5; background: #488faf20; border-color: #488faf75; padding: 10px 14px; font-weight: 500; }\r\n.qc-panel .qc-exit { background: transparent; border-color: transparent; }\r\n.qc-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 0 0 auto; }\r\n.qc-toolbar > button, .qc-toolbar .qc-switch, .qc-mode-controls { height: 44px; min-height: 44px; }\r\n.qc-panel .qc-recipient { justify-content: flex-start; text-align: left; min-width: 140px; max-width: none; flex: 1; height: 44px; padding: 5px 10px; }\r\n.qc-recipient > span, .qc-contact-card > span { min-width: 0; }\r\n.qc-recipient strong, .qc-recipient small, .qc-contact-card strong, .qc-contact-card small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }\r\n.qc-recipient strong { font-size: 12px; font-weight: 500; }\r\n.qc-recipient small { font-size: 10px; margin-top: 2px; }\r\n.qc-avatar { display: block; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; object-fit: cover; }\r\n.qc-avatar-fallback { display: flex; justify-content: center; align-items: center; background: #263944; color: #f1f3f5; }\r\n.qc-mode-controls { display: contents; }\r\n.qc-panel .qc-switch { padding: 6px 9px; border: 1px solid var(--qc-line); background: #0001; font-size: 11px; color: var(--qc-muted); }\r\n.qc-switch[aria-checked="true"] { color: var(--qc-text); }\r\n.qc-switch-track { position: relative; display: block; width: 26px; height: 15px; flex: 0 0 26px; border-radius: 9px; background: #ffffff20; }\r\n.qc-switch-track > span { position: absolute; left: 3px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: #b1b6bd; transition: transform 150ms cubic-bezier(.23,1,.32,1); }\r\n.qc-switch[aria-checked="true"] .qc-switch-track { background: #286a91; }\r\n.qc-switch[aria-checked="true"] .qc-switch-track > span { transform: translateX(11px); background: #f1f3f5; }\r\n.qc-tabs { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--qc-line); }\r\n.qc-tabs > button { min-width: 0; border: 0; background: transparent; color: var(--qc-muted); white-space: nowrap; font-size: 12px; }\r\n.qc-tabs > button[aria-selected="true"] { background: #ffffff09; color: var(--qc-text); }\r\n.qc-composer > .qc-tabs > button { flex: 1; }\r\n.qc-main { flex: 1 1 0; min-height: 0; }\r\n.qc-split { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 28px; height: 100%; min-height: 0; }\r\n.qc-explanation, .qc-visual { display: flex; flex-direction: column; gap: 15px; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }\r\n.qc-visual { padding-left: 24px; border-left: 1px solid var(--qc-line); }\r\n.qc-visual > .qc-tabs { padding-bottom: 7px; }\r\n.qc-visual .qc-tabs > button { font-size: 11px; min-height: 32px; padding: 7px 10px; }\r\n.qc-variables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 8px; background: #00000012; flex: 0 0 auto; }\r\n.qc-variables > div { min-width: 0; }\r\n.qc-variables dt { font: 16px/1.4 "Cambria Math", ui-monospace, monospace; color: #f1f3f5; }\r\n.qc-variables dd { margin: 2px 0 0; color: var(--qc-muted); font-size: 10px; }\r\n.qc-equation { font: 23px/1.4 "Cambria Math", "STIX Two Math", serif; color: #f1f3f5; padding: 4px 0; overflow-wrap: anywhere; flex: 0 0 auto; }\r\n.qc-code { display: block; font: 11px/1.7 var(--qc-font); font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; color: #dee8ee; }\r\n.qc-secret-values { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--qc-line); border-radius: 8px; background: #0001; }\r\n.qc-keyparts { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; flex: 0 0 auto; }\r\n.qc-keyparts > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: #488faf14; border-top: 2px solid #488faf; border-radius: 0 0 5px 5px; }\r\n.qc-keyparts > div + div { background: #65abd010; border-color: #65abd0; }\r\n.qc-keyparts strong { font-size: 11px; font-weight: 500; }\r\n.qc-keyparts span { font-size: 9px; color: var(--qc-muted); }\r\n.qc-matrix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex: 0 0 auto; }\r\n.qc-matrix button, .qc-vector-tiles button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 43px; padding: 6px 9px; color: #65abd0; background: #286a9110; }\r\n.qc-matrix button > span, .qc-vector-tiles button > span { text-align: left; font: 10px var(--qc-font); }\r\n.qc-matrix svg, .qc-vector-tiles svg { width: 100%; height: 20px; }\r\n.qc-matrix button[aria-pressed="true"], .qc-vector-tiles button[aria-pressed="true"] { color: #dee8ee; border-color: #488faf75; background: #488faf1c; }\r\n.qc-vector-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 0 0 auto; }\r\n.qc-vector-tiles button { min-height: 64px; }\r\n.qc-single-polynomial { display: flex; flex-direction: column; gap: 5px; min-height: 64px; padding: 6px 9px; color: #dee8ee; background: #286a9110; border: 1px solid #488faf75; border-radius: 7px; }\r\n.qc-single-polynomial figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }\r\n.qc-single-polynomial > svg { width: 100%; height: 27px; }\r\n.qc-sampling { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--qc-line); border-radius: 8px; background: #488faf09; }\r\n.qc-seed-row { display: flex; align-items: center; gap: 10px; min-width: 0; }\r\n.qc-seed-row strong { flex: 0 0 auto; font-size: 11px; }\r\n.qc-seed-row code { min-width: 0; font: 10px/1.5 var(--qc-font); overflow-wrap: anywhere; color: #dee8ee; }\r\n.qc-noise-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }\r\n.qc-noise-paths > div { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-left: 2px solid #488faf65; background: #488faf0c; }\r\n.qc-noise-paths strong { font: 16px/1.3 "Cambria Math", "STIX Two Math", serif; }\r\n.qc-noise-paths small { font-size: 9px; }\r\n.qc-sampling-equation { font: 17px/1.4 "Cambria Math", "STIX Two Math", serif; }\r\n.qc-construction-equations { display: flex; flex-direction: column; gap: 5px; }\r\n.qc-construction .qc-explanation { gap: 8px; }\r\n.qc-awaiting { padding: 20px 4px; display: flex; flex-direction: column; gap: 8px; }\r\n.qc-polynomial { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--qc-line); border-radius: 9px; background: #00000010; flex: 0 0 auto; }\r\n.qc-polynomial figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }\r\n.qc-polynomial figcaption strong { font-weight: 500; }\r\n.qc-polynomial figcaption > span { color: var(--qc-muted); font-size: 10px; }\r\n.qc-polynomial > svg { width: 100%; height: 110px; color: var(--qc-muted); touch-action: none; cursor: crosshair; }\r\n.qc-selection { transition: transform 80ms linear; }\r\n.qc-scrubber { display: flex; align-items: center; gap: 12px; }\r\n.qc-scrubber > label { flex: 1; }\r\n.qc-coefficient-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }\r\n.qc-coefficient-strip > button { display: flex; flex-direction: column; gap: 3px; min-height: 42px; padding: 3px; font: 11px var(--qc-font); font-variant-numeric: tabular-nums; background: transparent; border-color: transparent; }\r\n.qc-coefficient-strip small { font-size: 9px; }\r\n.qc-coefficient-strip button[aria-pressed="true"] { background: #488faf1c; color: #dee8ee; border-color: #488faf3b; }\r\n.qc-panel input[type="range"] { appearance: none; display: block; width: 100%; height: 24px; padding: 0; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }\r\n.qc-panel input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: linear-gradient(to right, var(--qc-accent) var(--qc-progress), #ffffff24 var(--qc-progress)); }\r\n.qc-panel input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 2px solid #111111; border-radius: 50%; background: var(--qc-accent); }\r\n.qc-compression { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--qc-line); border-radius: 7px; font-size: 11px; color: var(--qc-muted); }\r\n.qc-compression strong { margin-left: auto; color: #dee8ee; font: 15px var(--qc-font); font-variant-numeric: tabular-nums; }\r\n.qc-field { display: flex; flex-direction: column; gap: 7px; font-size: 11px; color: var(--qc-muted); min-width: 0; }\r\n.qc-panel textarea, .qc-panel input[type="search"], .qc-panel input[type="text"] { width: 100%; padding: 10px 12px; color: var(--qc-text); background: var(--qc-empty); border: 1px solid var(--qc-line); border-radius: 7px; font: 11px/1.65 var(--qc-font); }\r\n.qc-panel textarea { resize: none; min-height: 60px; }\r\n.qc-panel textarea[readonly] { color: #dee8ee; }\r\n.qc-panel textarea::placeholder, .qc-panel input::placeholder { color: #7b838f; }\r\n.qc-panel input[type="search"] { font-family: inherit; }\r\n.qc-panel .qc-message-input { font: 14px/1.6 var(--qc-font); min-height: 145px; }\r\n.qc-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\r\n.qc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\r\n.qc-json { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; margin: 0; padding: 14px; border-radius: 8px; border: 1px solid var(--qc-line); background: var(--qc-empty); color: #dee8ee; white-space: pre; font: 11px/1.85 var(--qc-font); font-variant-numeric: tabular-nums; }\r\n.qc-footer { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; padding-top: 13px; border-top: 1px solid var(--qc-line); }\r\n.qc-feedback { flex: 1; min-width: 0; font-size: 11px; color: var(--qc-muted); overflow-wrap: anywhere; }\r\n.qc-error { color: #f1a5ac; }\r\n.qc-panel details { font-size: 11px; color: var(--qc-muted); }\r\n.qc-panel summary { cursor: pointer; }\r\n.qc-panel details > .qc-code, .qc-panel details > .qc-field { margin-top: 12px; }\r\n.qc-contacts-dialog { width: min(900px, 93vw); height: min(700px, 90dvh); }\r\n.qc-contact-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }\r\n.qc-contact-header > .qc-panel-title { flex: 1; }\r\n.qc-panel-title { display: flex; align-items: center; gap: 10px; }\r\n.qc-contact-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; }\r\n.qc-contact-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; border-right: 1px solid var(--qc-line); padding-right: 18px; }\r\n.qc-contact-list { display: flex; flex-direction: column; gap: 4px; overflow: auto; }\r\n.qc-panel .qc-contact-card { min-height: 48px; justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; padding: 7px; }\r\n.qc-contact-card[aria-pressed="true"] { background: #488faf12; border-color: #488faf26; }\r\n.qc-contact-card strong { font-size: 12px; font-weight: 500; }\r\n.qc-contact-card small { margin-top: 2px; font-size: 10px; }\r\n.qc-contact-detail { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 18px; padding-top: 4px; min-width: 0; }\r\n.qc-person { display: flex; align-items: center; gap: 10px; }\r\n.qc-person h3 { font-size: 15px; }\r\n.qc-person p { font-size: 11px; }\r\n.qc-my-keys { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }\r\n.qc-my-keys h3 { font-size: 14px; }\r\n.qc-my-keys p { font-size: 11px; line-height: 1.6; }\r\n.qc-key-field { display: flex; flex-direction: column; gap: 7px; }\r\n.qc-key-field textarea { display: block; }\r\n.qc-key-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }\r\n.qc-panel .qc-reveal { width: 64px; }\r\n.qc-private-key { border-radius: 7px; }\r\n.qc-private-key textarea { display: block; }\r\n.qc-private-key[data-revealed="false"] { overflow: hidden; cursor: pointer; }\r\n.qc-private-key[data-revealed="false"] textarea { filter: blur(5px); user-select: none; -webkit-user-select: none; pointer-events: none; }\r\n.qc-reset-area { padding-top: 10px; border-top: 1px solid var(--qc-line); }\r\n.qc-reset-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #bb546450; border-radius: 8px; background: #83344115; font-size: 12px; }\r\n.qc-opened-dialog { width: min(700px, 92vw); height: min(490px, 86dvh); }\r\n.qc-plaintext { flex: 1; min-height: 0; margin: 0; overflow: auto; padding: 16px; background: #0002; border: 1px solid var(--qc-line); border-radius: 8px; }\r\n.qcord-button { display: inline-flex; justify-content: center; align-items: center; width: 34px; height: 34px; background: transparent; border: 0; padding: 6px; border-radius: 7px; color: var(--interactive-normal, #a4aab4); cursor: pointer; }\r\n.qcord-button svg { width: 21px; height: 21px; fill: currentColor; }\r\n.qcord-button.qcord-decrypt-enabled { color: #fff; background: #286a91; box-shadow: inset 0 0 0 1px #65abd085, 0 0 9px #488faf35; }\r\n.qcord-button:focus-visible { outline: 2px solid #488faf; outline-offset: 2px; }\r\n[class*="channelTextArea"].qcord-encrypt-enabled { border-radius: 9px; background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); box-shadow: inset 0 0 0 1px #488faf60; outline: 1px solid #488faf; outline-offset: -1px; }\r\n[class*="channelTextArea"].qcord-encrypt-enabled [class*="scrollableContainer_"] { background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); }\r\n.qcord-file-hidden, .qcord-empty-content { display: none !important; }\r\n.qcord-inline-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 0; min-width: 0; }\r\n.qcord-decrypted { position: relative; width: fit-content; max-width: 100%; min-width: 0; padding: 9px 34px 9px 12px; border: 1px solid #65abd028; border-radius: 8px; background: #488faf10; }\r\n.qcord-message { --text-normal: #fff; --text-primary: #fff; --header-primary: #fff; color: #fff !important; font-family: "Qcord Inter", Inter, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }\r\n.qcord-message > :first-child { margin-top: 0; }\r\n.qcord-message > :last-child { margin-bottom: 0; }\r\n.qcord-message code { color: #fff; background: var(--background-secondary, #2b2d31); }\r\n.qcord-message a { color: var(--text-link, #a2c5ef); }\r\n.qcord-message pre { max-width: 100%; overflow-x: auto; }\r\n.qcord-download { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 4px; text-decoration: none; color: var(--text-muted, #65abd0); font-size: 15px; }\r\n.qcord-download svg { width: 18px; height: 18px; fill: currentColor; }\r\n@media (hover: hover) and (pointer: fine) {\r\n    .qc-panel button:hover:not(:disabled) { border-color: #ffffff25; background-color: #2a2a2a; }\r\n    .qc-panel .qc-primary:hover:not(:disabled) { background: #2a789f; border-color: #599fbe; }\r\n    .qc-panel .qc-danger:hover:not(:disabled) { background: #b53f4d; }\r\n    .qcord-download:hover { background: #ffffff0b; color: #dee8ee; }\r\n}\r\n@media (max-height: 780px) and (min-width: 901px) {\r\n    .qc-panel { padding: 18px; gap: 13px; }\r\n    .qc-explanation, .qc-visual { gap: 11px; }\r\n    .qc-polynomial > svg { height: 90px; }\r\n    .qc-polynomial { gap: 9px; }\r\n    .qc-my-keys { gap: 8px; }\r\n    .qc-variables { padding: 10px; gap: 8px 12px; }\r\n    .qc-sampling { padding: 8px 10px; gap: 5px; }\r\n    .qc-construction-equations { gap: 2px; }\r\n    .qc-construction-equations .qc-equation { font-size: 21px; padding: 2px 0; }\r\n}\r\n@media (max-width: 950px) {\r\n    .qc-toolbar { gap: 7px; }\r\n    .qc-toolbar .qc-panel-button { font-size: 0; width: 40px; padding: 8px; }\r\n    .qc-recipient { min-width: 140px; }\r\n    .qc-split { gap: 18px; }\r\n    .qc-visual { padding-left: 18px; }\r\n}\r\n@media (max-width: 760px) {\r\n    .qcord-dialog { width: 96vw; height: 92dvh; }\r\n    .qc-panel { padding: 15px; gap: 12px; }\r\n    .qc-toolbar { flex-wrap: wrap; }\r\n    .qc-toolbar .qc-recipient { order: -2; flex: 1; }\r\n    .qc-mode-controls { order: 3; width: 100%; }\r\n    .qc-mode-controls .qc-switch { flex: 1; justify-content: space-between; }\r\n    .qc-toolbar .qc-panel-button { order: -1; }\r\n    .qc-toolbar .qc-exit { order: 2; }\r\n    .qc-composer > .qc-tabs > button { padding: 7px 4px; font-size: 10px; white-space: normal; }\r\n    .qc-split { display: flex; flex-direction: column; overflow: auto; gap: 22px; }\r\n    .qc-explanation, .qc-visual { overflow: visible; flex: 0 0 auto; }\r\n    .qc-visual { border-left: 0; padding: 16px 0 0; border-top: 1px solid var(--qc-line); }\r\n    .qc-contact-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 15px; }\r\n    .qc-contact-sidebar { padding-right: 12px; }\r\n    .qc-footer { gap: 5px; }\r\n    .qc-footer .qc-open-file { font-size: 0; padding: 8px; }\r\n    .qc-contact-header { gap: 10px; }\r\n}\r\n@media (max-width: 520px) {\r\n    .qc-contact-layout { display: flex; flex-direction: column; overflow: auto; }\r\n    .qc-contact-sidebar { border-right: 0; padding-right: 0; flex: 0 0 auto; }\r\n    .qc-contact-list { flex-direction: row; max-height: 55px; overflow-x: auto; }\r\n    .qc-contact-list > button { flex: 0 0 auto; }\r\n    .qc-contact-detail { gap: 13px; }\r\n    .qc-keyparts { grid-template-columns: 1.5fr 1fr; }\r\n}\r\n@media (prefers-reduced-motion: reduce) {\r\n    .qc-panel button, .qc-switch-track > span { transition: none; }\r\n    .qc-selection { transition: none; }\r\n    .qc-json { scroll-behavior: auto; }\r\n    .qc-panel button:active:not(:disabled):not(:focus-visible) { transform: none; }\r\n}\r\n\r\n.qc-contact-search { position: relative; }\r\n.qc-contact-search > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--qc-muted); pointer-events: none; }\r\n.qc-panel .qc-contact-search > input { width: 100%; padding-left: 36px; }\r\n.qc-panel summary { display: flex; align-items: center; gap: 8px; list-style: none; }\r\n.qc-panel summary::-webkit-details-marker { display: none; }\r\n.qc-panel summary > svg { flex: 0 0 auto; transform: rotate(-90deg); transition: transform 140ms ease; }\r\n.qc-panel details[open] > summary > svg { transform: rotate(0); }\r\n.qcord-decrypted[data-signature="failed"] { background: #a9364330; border-color: #d45966; }\r\n.qcord-download { padding: 2px; border: 0; background: transparent; cursor: pointer; }\r\n.qcord-download svg[stroke] { fill: none; }\r\n.qcord-download[data-status="verified"] { color: #86c6b0; }\r\n.qcord-download[data-status="failed"] { color: #f1a5ac; }\r\n.qc-verification-result { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 7px; background: #17506a60; }\r\n.qc-verification-result[data-status="failed"] { background: #a9364330; color: #f1a5ac; border-color: #d45966; }\r\n.qc-verification-rows > button[aria-pressed="true"] { background: #17506a; }\r\n.qc-verification-rows { gap: 4px; }\r\n.qc-verification-rows > button { min-height: 30px; padding: 5px 8px; }\r\n.qc-file-link { display: inline-flex; gap: 7px; align-items: center; color: var(--qc-text); font-size: 12px; text-decoration: none; white-space: nowrap; }\r\n.qc-verifier .qc-explanation { gap: 11px; }\r\n.qc-verifier .qc-equation { font-size: 21px; }\r\n.qc-signature-parts { grid-template-columns: 1fr 3fr; }\r\n@media (max-width: 1100px) { .qc-toolbar { flex-wrap: wrap; } }\r\n\r\n/* Adjacent public identities with compact actions and neutral, quiet surfaces. */\r\n.qc-public-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; flex: 0 0 auto; }\r\n.qc-public-keys > * { min-width: 0; }\r\n.qc-public-keys textarea { height: 132px; }\r\n.qc-my-keys > *, .qc-key-field { flex-shrink: 0; }\r\n.qc-my-keys button, .qc-contact-sidebar > button { align-self: flex-start; }\r\n.qc-key-toolbar { justify-content: space-between; }\r\n.qc-key-toolbar button { flex: 0 0 auto; }\r\n.qc-equation, .qc-math, .qc-inline-math, .qc-compression strong, .qc-sampling-equation, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }\r\n.qc-math { font-size: 15px; line-height: 1.4; }\r\n.qc-panel textarea::selection, .qc-panel input::selection, .qc-panel code::selection { background: #245a7680; color: #fff; }\r\n@media (max-width: 620px) { .qc-public-keys { grid-template-columns: minmax(0, 1fr); } }\r\n\r\n.qc-keyparts > div { background: #17506a; border-color: #3986a3; }\r\n.qc-keyparts > div + div { background: #2b6a6d; border-color: #65a5a5; }\r\n.qc-keyparts span { color: #d5e7eb; }\r\n.qc-private-keys .qc-label-row { flex-wrap: wrap; gap: 4px 8px; }\r\n.qc-private-keys .qc-key-actions { margin-left: auto; }\r\n';
+    module2.exports = '/* Quiet surfaces, consistent controls, no animated glow or decorative motion. */\r\n.qcord-dialog {\r\n    width: min(1160px, 94vw); height: min(740px, 90dvh); max-width: 96vw; max-height: 94dvh;\r\n    padding: 0; margin: auto; border: 1px solid #ffffff1b; border-radius: 14px; overflow: hidden;\r\n    color: #f1f3f5; color-scheme: dark; background: #111111 linear-gradient(180deg, #0f0f0f, #1d1f21);\r\n    box-shadow: 0 24px 80px #0007, 0 0 0 1px #0003;\r\n}\r\n.qcord-dialog::backdrop { background: #0b0b0b65; }\r\n.qcord-dialog[data-covered="true"] { background: transparent; border-color: transparent; box-shadow: none; }\r\n.qcord-dialog[data-covered="true"]::backdrop { background: transparent; }\r\n.qcord-dialog[data-covered="true"] > .qc-panel > :not(dialog) { visibility: hidden; }\r\n.qc-panel {\r\n    --qc-text: #eee; --qc-muted: #a7a5ab;\r\n    --qc-line: #ffffff12; --qc-surface: #ffffff04; --qc-empty: #101010;\r\n    --qc-accent: #65abd0; --qc-graph: #65abd0;\r\n    --qc-font: "Qcord Inter", Inter, system-ui, sans-serif;\r\n    display: flex; flex-direction: column; gap: 18px; width: 100%; height: 100%; min-height: 0;\r\n    padding: 22px; box-sizing: border-box; color: var(--qc-text); background: transparent;\r\n    font: 14px/1.5 var(--qc-font); text-align: left; font-optical-sizing: auto;\r\n}\r\n.qc-composer { min-height: min(640px, 90dvh); }\r\n.qcord-dialog > .qc-composer { min-height: 0; }\r\n.qc-panel *, .qc-panel *::before, .qc-panel *::after { box-sizing: border-box; }\r\n.qc-panel ::-webkit-scrollbar { width: 0; height: 6px; }\r\n.qc-panel ::-webkit-scrollbar-track { background: transparent; }\r\n.qc-panel ::-webkit-scrollbar-thumb { background: #65abd04a; border-radius: 8px; }\r\n.qc-panel ::-webkit-scrollbar-thumb:hover { background: #65abd07a; }\r\n.qc-panel h2, .qc-panel h3, .qc-panel p, .qc-panel figure, .qc-panel dl { margin: 0; }\r\n.qc-panel h3 { font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -.015em; }\r\n.qc-panel p { font-size: 13px; line-height: 1.65; color: var(--qc-muted); text-wrap: pretty; }\r\n.qc-panel small, .qc-muted { font-size: 11px; color: var(--qc-muted); }\r\n.qc-panel button {\r\n    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px;\r\n    padding: 8px 13px; border: 1px solid var(--qc-line); border-radius: 7px;\r\n    background: #1a1a1a; color: var(--qc-text); font: inherit; font-size: 12px; line-height: 1.3;\r\n    cursor: pointer; transition: transform 120ms cubic-bezier(.23,1,.32,1), background-color 140ms ease, border-color 140ms ease;\r\n}\r\n.qc-panel button:active:not(:disabled):not(:focus-visible) { transform: scale(.98); }\r\n.qc-panel button:disabled { opacity: .38; cursor: default; }\r\n.qc-panel button, .qc-panel button *, .qcord-button, .qcord-button *, .qcord-download { user-select: none; -webkit-user-select: none; }\r\n.qc-panel :focus-visible { outline: 2px solid var(--qc-accent); outline-offset: 3px; }\r\n.qc-panel textarea:focus, .qc-panel input[type="search"]:focus, .qc-panel input[type="text"]:focus { border-color: var(--qc-line); outline: none; box-shadow: none; }\r\n.qc-panel .qc-message-input:focus { border-color: var(--qc-line); outline: 0; outline-offset: 0; box-shadow: none; }\r\n.qc-panel button:focus-visible, .qc-switch:focus-visible .qc-switch-track > span { transition: none; }\r\n.qc-panel .qc-primary { background: #21668d; border-color: #3b87b0; color: #f1f3f5; font-weight: 600; }\r\n.qc-panel .qc-danger { background: #a93643; border-color: #d4596666; color: #fff; }\r\n.qc-panel .qc-quiet { border-color: transparent; background: transparent; color: var(--qc-muted); }\r\n.qc-panel .qc-action { align-self: flex-start; color: #f1f3f5; background: #488faf20; border-color: #488faf75; padding: 10px 14px; font-weight: 500; }\r\n.qc-panel .qc-exit { background: transparent; border-color: transparent; }\r\n.qc-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 0 0 auto; }\r\n.qc-toolbar > button, .qc-toolbar .qc-switch, .qc-mode-controls { height: 44px; min-height: 44px; }\r\n.qc-panel .qc-recipient { justify-content: flex-start; text-align: left; min-width: 140px; max-width: none; flex: 1; height: 44px; padding: 5px 10px; }\r\n.qc-recipient > span, .qc-contact-card > span { min-width: 0; }\r\n.qc-recipient strong, .qc-recipient small, .qc-contact-card strong, .qc-contact-card small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }\r\n.qc-recipient strong { font-size: 12px; font-weight: 500; }\r\n.qc-recipient small { font-size: 10px; margin-top: 2px; }\r\n.qc-avatar { display: block; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; object-fit: cover; }\r\n.qc-avatar-fallback { display: flex; justify-content: center; align-items: center; background: #263944; color: #f1f3f5; }\r\n.qc-mode-controls { display: contents; }\r\n.qc-panel .qc-switch { padding: 6px 9px; border: 1px solid var(--qc-line); background: #0001; font-size: 11px; color: var(--qc-muted); }\r\n.qc-switch[aria-checked="true"] { color: var(--qc-text); }\r\n.qc-switch-track { position: relative; display: block; width: 26px; height: 15px; flex: 0 0 26px; border-radius: 9px; background: #ffffff20; }\r\n.qc-switch-track > span { position: absolute; left: 3px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: #b1b6bd; transition: transform 150ms cubic-bezier(.23,1,.32,1); }\r\n.qc-switch[aria-checked="true"] .qc-switch-track { background: #286a91; }\r\n.qc-switch[aria-checked="true"] .qc-switch-track > span { transform: translateX(11px); background: #f1f3f5; }\r\n.qc-tabs { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--qc-line); }\r\n.qc-tabs > button { min-width: 0; border: 0; background: transparent; color: var(--qc-muted); white-space: nowrap; font-size: 12px; }\r\n.qc-tabs > button[aria-selected="true"] { background: #ffffff09; color: var(--qc-text); }\r\n.qc-composer > .qc-tabs > button { flex: 1; }\r\n.qc-main { flex: 1 1 0; min-height: 0; }\r\n.qc-split { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 28px; height: 100%; min-height: 0; }\r\n.qc-explanation, .qc-visual { display: flex; flex-direction: column; gap: 15px; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }\r\n.qc-visual { padding-left: 24px; border-left: 1px solid var(--qc-line); }\r\n.qc-visual > .qc-tabs { padding-bottom: 7px; }\r\n.qc-visual .qc-tabs > button { font-size: 11px; min-height: 32px; padding: 7px 10px; }\r\n.qc-variables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 8px; background: #00000012; flex: 0 0 auto; }\r\n.qc-variables > div { min-width: 0; }\r\n.qc-variables dt { font: 16px/1.4 "Cambria Math", ui-monospace, monospace; color: #f1f3f5; }\r\n.qc-variables dd { margin: 2px 0 0; color: var(--qc-muted); font-size: 10px; }\r\n.qc-equation { font: 23px/1.4 "Cambria Math", "STIX Two Math", serif; color: #f1f3f5; padding: 4px 0; overflow-wrap: anywhere; flex: 0 0 auto; }\r\n.qc-code { display: block; font: 11px/1.7 var(--qc-font); font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; color: #dee8ee; }\r\n.qc-secret-values { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--qc-line); border-radius: 8px; background: #0001; }\r\n.qc-secret-values dt { color: var(--qc-muted); font-size: 11px; font-weight: 600; }\r\n.qc-secret-values dd { margin: 0; }\r\n.qc-secret-values .qc-code { font-size: 10px; line-height: 1.45; }\r\n.qc-keyparts { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; flex: 0 0 auto; }\r\n.qc-keyparts > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: #488faf14; border-top: 2px solid #488faf; border-radius: 0 0 5px 5px; }\r\n.qc-keyparts > div + div { background: #65abd010; border-color: #65abd0; }\r\n.qc-keyparts strong { font-size: 11px; font-weight: 500; }\r\n.qc-keyparts span { font-size: 9px; color: var(--qc-muted); }\r\n.qc-matrix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex: 0 0 auto; }\r\n.qc-matrix button, .qc-vector-tiles button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 43px; padding: 6px 9px; color: #65abd0; background: #286a9110; }\r\n.qc-matrix button > span, .qc-vector-tiles button > span { text-align: left; font: 10px var(--qc-font); }\r\n.qc-matrix svg, .qc-vector-tiles svg { width: 100%; height: 20px; }\r\n.qc-matrix button[aria-pressed="true"], .qc-vector-tiles button[aria-pressed="true"] { color: #dee8ee; border-color: #488faf75; background: #488faf1c; }\r\n.qc-vector-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 0 0 auto; }\r\n.qc-vector-tiles button { min-height: 64px; }\r\n.qc-single-polynomial { display: flex; flex-direction: column; gap: 5px; min-height: 64px; padding: 6px 9px; color: #dee8ee; background: #286a9110; border: 1px solid #488faf75; border-radius: 7px; }\r\n.qc-single-polynomial figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }\r\n.qc-single-polynomial > svg { width: 100%; height: 27px; }\r\n.qc-sampling { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--qc-line); border-radius: 8px; background: #488faf09; }\r\n.qc-seed-row { display: flex; align-items: center; gap: 10px; min-width: 0; }\r\n.qc-seed-row strong { flex: 0 0 auto; font-size: 11px; }\r\n.qc-seed-row code { min-width: 0; font: 10px/1.5 var(--qc-font); overflow-wrap: anywhere; color: #dee8ee; }\r\n.qc-noise-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }\r\n.qc-noise-paths > div { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-left: 2px solid #488faf65; background: #488faf0c; }\r\n.qc-noise-paths strong { font: 16px/1.3 "Cambria Math", "STIX Two Math", serif; }\r\n.qc-noise-paths small { font-size: 9px; }\r\n.qc-construction-equations { display: flex; flex-direction: column; gap: 5px; }\r\n.qc-construction .qc-explanation { gap: 8px; }\r\n.qc-awaiting { padding: 20px 4px; display: flex; flex-direction: column; gap: 8px; }\r\n.qc-polynomial { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--qc-line); border-radius: 9px; background: #00000010; flex: 0 0 auto; }\r\n.qc-polynomial figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }\r\n.qc-polynomial figcaption strong { font-weight: 500; }\r\n.qc-polynomial figcaption > span { color: var(--qc-muted); font-size: 10px; }\r\n.qc-polynomial > svg { width: 100%; height: 110px; color: var(--qc-muted); touch-action: none; cursor: crosshair; }\r\n.qc-selection { transition: transform 80ms linear; }\r\n.qc-scrubber { display: flex; align-items: center; gap: 12px; }\r\n.qc-scrubber > label { flex: 1; }\r\n.qc-coefficient-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }\r\n.qc-coefficient-strip > button { display: flex; flex-direction: column; gap: 3px; min-height: 42px; padding: 3px; font: 11px var(--qc-font); font-variant-numeric: tabular-nums; background: transparent; border-color: transparent; }\r\n.qc-coefficient-strip small { font-size: 9px; }\r\n.qc-coefficient-strip button[aria-pressed="true"] { background: #488faf1c; color: #dee8ee; border-color: #488faf3b; }\r\n.qc-panel input[type="range"] { appearance: none; display: block; width: 100%; height: 24px; padding: 0; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }\r\n.qc-panel input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: linear-gradient(to right, var(--qc-accent) var(--qc-progress), #ffffff24 var(--qc-progress)); }\r\n.qc-panel input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 2px solid #111111; border-radius: 50%; background: var(--qc-accent); }\r\n.qc-compression { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--qc-line); border-radius: 7px; font-size: 11px; color: var(--qc-muted); }\r\n.qc-compression strong { margin-left: auto; color: #dee8ee; font: 15px var(--qc-font); font-variant-numeric: tabular-nums; }\r\n.qc-field { display: flex; flex-direction: column; gap: 7px; font-size: 11px; color: var(--qc-muted); min-width: 0; }\r\n.qc-panel textarea, .qc-panel input[type="search"], .qc-panel input[type="text"] { width: 100%; padding: 10px 12px; color: var(--qc-text); background: var(--qc-empty); border: 1px solid var(--qc-line); border-radius: 7px; font: 11px/1.65 var(--qc-font); }\r\n.qc-panel textarea { resize: none; min-height: 60px; }\r\n.qc-panel textarea[readonly] { color: #dee8ee; }\r\n.qc-panel textarea::placeholder, .qc-panel input::placeholder { color: #7b838f; }\r\n.qc-panel input[type="search"] { font-family: inherit; }\r\n.qc-panel .qc-message-input { font: 14px/1.6 var(--qc-font); min-height: 145px; }\r\n.qc-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\r\n.qc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\r\n.qc-json { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth; margin: 0; padding: 14px; border-radius: 8px; border: 1px solid var(--qc-line); background: var(--qc-empty); color: #dee8ee; white-space: pre; font: 11px/1.85 var(--qc-font); font-variant-numeric: tabular-nums; }\r\n.qc-footer { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; padding-top: 13px; border-top: 1px solid var(--qc-line); }\r\n.qc-feedback { flex: 1; min-width: 0; font-size: 11px; color: var(--qc-muted); overflow-wrap: anywhere; }\r\n.qc-error { color: #f1a5ac; }\r\n.qc-panel details { font-size: 11px; color: var(--qc-muted); }\r\n.qc-panel summary { cursor: pointer; }\r\n.qc-panel details > .qc-code, .qc-panel details > .qc-field { margin-top: 12px; }\r\n.qc-contacts-dialog { width: min(900px, 93vw); height: min(700px, 90dvh); }\r\n.qc-contact-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }\r\n.qc-contact-header > .qc-panel-title { flex: 1; }\r\n.qc-panel-title { display: flex; align-items: center; gap: 10px; }\r\n.qc-contact-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; }\r\n.qc-contact-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; border-right: 1px solid var(--qc-line); padding-right: 18px; }\r\n.qc-contact-list { display: flex; flex-direction: column; gap: 4px; overflow: auto; }\r\n.qc-panel .qc-contact-card { min-height: 48px; justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; padding: 7px; }\r\n.qc-contact-card[aria-pressed="true"] { background: #488faf12; border-color: #488faf26; }\r\n.qc-contact-card strong { font-size: 12px; font-weight: 500; }\r\n.qc-contact-card small { margin-top: 2px; font-size: 10px; }\r\n.qc-contact-detail { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 18px; padding-top: 4px; min-width: 0; }\r\n.qc-person { display: flex; align-items: center; gap: 10px; }\r\n.qc-person h3 { font-size: 15px; }\r\n.qc-person p { font-size: 11px; }\r\n.qc-my-keys { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }\r\n.qc-my-keys h3 { font-size: 14px; }\r\n.qc-my-keys p { font-size: 11px; line-height: 1.6; }\r\n.qc-keygen > section { display: grid; gap: 6px; margin-top: 10px; }\r\n.qc-keygen small, .qc-keygen li::marker { color: var(--qc-muted); }\r\n.qc-keygen ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }\r\n.qc-keygen ol .qc-equation { font-size: 18px; }\r\n.qc-copy-key svg { width: 14px; height: 14px; flex: 0 0 14px; }\r\n.qc-key-field { display: flex; flex-direction: column; gap: 7px; }\r\n.qc-key-field textarea { display: block; }\r\n.qc-key-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }\r\n.qc-panel .qc-reveal { width: 64px; }\r\n.qc-private-key { border-radius: 7px; }\r\n.qc-private-key textarea { display: block; }\r\n.qc-private-key[data-revealed="false"] { overflow: hidden; cursor: pointer; }\r\n.qc-private-key[data-revealed="false"] textarea { filter: blur(5px); user-select: none; -webkit-user-select: none; pointer-events: none; }\r\n.qc-reset-area { padding-top: 10px; border-top: 1px solid var(--qc-line); }\r\n.qc-reset-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #bb546450; border-radius: 8px; background: #83344115; font-size: 12px; }\r\n.qc-opened-dialog { width: min(700px, 92vw); height: min(490px, 86dvh); }\r\n.qc-plaintext { flex: 1; min-height: 0; margin: 0; overflow: auto; padding: 16px; background: #0002; border: 1px solid var(--qc-line); border-radius: 8px; }\r\n.qcord-button { display: inline-flex; justify-content: center; align-items: center; width: 34px; height: 34px; background: transparent; border: 0; padding: 6px; border-radius: 7px; color: var(--interactive-normal, #a4aab4); cursor: pointer; }\r\n.qcord-button svg { width: 21px; height: 21px; fill: currentColor; }\r\n.qcord-button.qcord-decrypt-enabled { color: #fff; background: #286a91; box-shadow: inset 0 0 0 1px #65abd085, 0 0 9px #488faf35; }\r\n.qcord-button:focus-visible { outline: 2px solid #488faf; outline-offset: 2px; }\r\n[class*="channelTextArea"].qcord-encrypt-enabled { border-radius: 9px; background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); box-shadow: inset 0 0 0 1px #488faf60; outline: 1px solid #488faf; outline-offset: -1px; }\r\n[class*="channelTextArea"].qcord-encrypt-enabled [class*="scrollableContainer_"] { background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); }\r\n.qcord-file-hidden, .qcord-empty-content { display: none !important; }\r\n.qcord-inline-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 0; min-width: 0; }\r\n.qcord-decrypted { position: relative; width: fit-content; max-width: 100%; min-width: 0; padding: 9px 34px 9px 12px; border: 1px solid #65abd028; border-radius: 8px; background: #488faf10; }\r\n.qcord-message { --text-normal: #fff; --text-primary: #fff; --header-primary: #fff; color: #fff !important; font-family: "Qcord Inter", Inter, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }\r\n.qcord-message > :first-child { margin-top: 0; }\r\n.qcord-message > :last-child { margin-bottom: 0; }\r\n.qcord-message code { color: #fff; background: var(--background-secondary, #2b2d31); }\r\n.qcord-message a { color: var(--text-link, #a2c5ef); }\r\n.qcord-message pre { max-width: 100%; overflow-x: auto; }\r\n.qcord-download { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 4px; text-decoration: none; color: var(--text-muted, #65abd0); font-size: 15px; }\r\n.qcord-download svg { width: 18px; height: 18px; fill: currentColor; }\r\n@media (hover: hover) and (pointer: fine) {\r\n    .qc-panel button:hover:not(:disabled) { border-color: #ffffff25; background-color: #2a2a2a; }\r\n    .qc-panel .qc-primary:hover:not(:disabled) { background: #2a789f; border-color: #599fbe; }\r\n    .qc-panel .qc-danger:hover:not(:disabled) { background: #b53f4d; }\r\n    .qcord-download:hover { background: #ffffff0b; color: #dee8ee; }\r\n}\r\n@media (max-height: 780px) and (min-width: 901px) {\r\n    .qc-panel { padding: 18px; gap: 13px; }\r\n    .qc-explanation, .qc-visual { gap: 11px; }\r\n    .qc-polynomial > svg { height: 90px; }\r\n    .qc-polynomial { gap: 9px; }\r\n    .qc-my-keys { gap: 8px; }\r\n    .qc-variables { padding: 10px; gap: 8px 12px; }\r\n    .qc-sampling { padding: 8px 10px; gap: 5px; }\r\n    .qc-construction-equations { gap: 2px; }\r\n    .qc-construction-equations .qc-equation { font-size: 21px; padding: 2px 0; }\r\n}\r\n@media (max-width: 950px) {\r\n    .qc-toolbar { gap: 7px; }\r\n    .qc-toolbar .qc-panel-button { font-size: 0; width: 40px; padding: 8px; }\r\n    .qc-recipient { min-width: 140px; }\r\n    .qc-split { gap: 18px; }\r\n    .qc-visual { padding-left: 18px; }\r\n}\r\n@media (max-width: 760px) {\r\n    .qcord-dialog { width: 96vw; height: 92dvh; }\r\n    .qc-panel { padding: 15px; gap: 12px; }\r\n    .qc-toolbar { flex-wrap: wrap; }\r\n    .qc-toolbar .qc-recipient { order: -2; flex: 1; }\r\n    .qc-mode-controls { order: 3; width: 100%; }\r\n    .qc-mode-controls .qc-switch { flex: 1; justify-content: space-between; }\r\n    .qc-toolbar .qc-panel-button { order: -1; }\r\n    .qc-toolbar .qc-exit { order: 2; }\r\n    .qc-composer > .qc-tabs > button { padding: 7px 4px; font-size: 10px; white-space: normal; }\r\n    .qc-split { display: flex; flex-direction: column; overflow: auto; gap: 22px; }\r\n    .qc-explanation, .qc-visual { overflow: visible; flex: 0 0 auto; }\r\n    .qc-visual { border-left: 0; padding: 16px 0 0; border-top: 1px solid var(--qc-line); }\r\n    .qc-contact-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 15px; }\r\n    .qc-contact-sidebar { padding-right: 12px; }\r\n    .qc-footer { gap: 5px; }\r\n    .qc-footer .qc-open-file { font-size: 0; padding: 8px; }\r\n    .qc-contact-header { gap: 10px; }\r\n}\r\n@media (max-width: 520px) {\r\n    .qc-contact-layout { display: flex; flex-direction: column; overflow: auto; }\r\n    .qc-contact-sidebar { border-right: 0; padding-right: 0; flex: 0 0 auto; }\r\n    .qc-contact-list { flex-direction: row; max-height: 55px; overflow-x: auto; }\r\n    .qc-contact-list > button { flex: 0 0 auto; }\r\n    .qc-contact-detail { gap: 13px; }\r\n    .qc-keyparts { grid-template-columns: 1.5fr 1fr; }\r\n}\r\n@media (prefers-reduced-motion: reduce) {\r\n    .qc-panel button, .qc-switch-track > span { transition: none; }\r\n    .qc-selection { transition: none; }\r\n    .qc-json { scroll-behavior: auto; }\r\n    .qc-panel button:active:not(:disabled):not(:focus-visible) { transform: none; }\r\n}\r\n\r\n.qc-contact-search { position: relative; }\r\n.qc-contact-search > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--qc-muted); pointer-events: none; }\r\n.qc-panel .qc-contact-search > input { width: 100%; padding-left: 36px; }\r\n.qc-panel summary { display: flex; align-items: center; gap: 8px; list-style: none; }\r\n.qc-panel summary::-webkit-details-marker { display: none; }\r\n.qc-panel summary > svg { flex: 0 0 auto; transform: rotate(-90deg); transition: transform 140ms ease; }\r\n.qc-panel details[open] > summary > svg { transform: rotate(0); }\r\n.qcord-decrypted[data-signature="failed"] { background: #a9364330; border-color: #d45966; }\r\n.qcord-download { padding: 2px; border: 0; background: transparent; cursor: pointer; }\r\n.qcord-download svg[stroke] { fill: none; }\r\n.qcord-download[data-status="verified"] { color: #86c6b0; }\r\n.qcord-download[data-status="failed"] { color: #f1a5ac; }\r\n.qc-verification-result { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 7px; background: #17506a60; }\r\n.qc-verification-result[data-status="failed"] { background: #a9364330; color: #f1a5ac; border-color: #d45966; }\r\n.qc-verification-rows > button[aria-pressed="true"] { background: #17506a; }\r\n.qc-verification-rows { gap: 4px; }\r\n.qc-verification-rows > button { min-height: 30px; padding: 5px 8px; }\r\n.qc-file-link { display: inline-flex; gap: 7px; align-items: center; color: var(--qc-text); font-size: 12px; text-decoration: none; white-space: nowrap; }\r\n.qc-verifier .qc-explanation { gap: 11px; }\r\n.qc-verifier .qc-equation { font-size: 21px; }\r\n.qc-signature-parts { grid-template-columns: 1fr 3fr; }\r\n@media (max-width: 1100px) { .qc-toolbar { flex-wrap: wrap; } }\r\n\r\n/* Adjacent public identities with compact actions and neutral, quiet surfaces. */\r\n.qc-public-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; flex: 0 0 auto; }\r\n.qc-public-keys > * { min-width: 0; }\r\n.qc-public-keys textarea { height: 132px; }\r\n.qc-my-keys > *, .qc-key-field { flex-shrink: 0; }\r\n.qc-my-keys button, .qc-contact-sidebar > button { align-self: flex-start; }\r\n.qc-key-footer { display: flex; justify-content: space-between; gap: 8px; }\r\n.qc-key-mode { display: flex; flex-direction: column; gap: 5px; }\r\n.qc-key-toolbar button { flex: 0 0 auto; }\r\n.qc-equation, .qc-math, .qc-compression strong, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }\r\n.qc-math { font-size: 15px; line-height: 1.4; }\r\n.qc-panel textarea::selection, .qc-panel input::selection, .qc-panel code::selection { background: #245a7680; color: #fff; }\r\n@media (max-width: 620px) { .qc-public-keys { grid-template-columns: minmax(0, 1fr); } }\r\n\r\n.qc-keyparts > div { background: #17506a; border-color: #3986a3; }\r\n.qc-keyparts > div + div { background: #2b6a6d; border-color: #65a5a5; }\r\n.qc-keyparts span { color: #d5e7eb; }\r\n.qc-private-keys .qc-label-row { flex-wrap: wrap; gap: 4px 8px; }\r\n.qc-private-keys .qc-key-actions { margin-left: auto; }\r\n\r\n.qc-construction .qc-visual { gap: 9px; }\r\n.qc-construction .qc-polynomial > svg { height: 86px; }\r\n.qc-noise-paths span { font-size: 10px; color: var(--qc-muted); }\r\n.qc-signing .qc-explanation { gap: 7px; }\r\n.qc-signing .qc-equation { font-size: 21px; padding: 0; }\r\n.qc-signature-math[open] { display: flex; flex-direction: column; gap: 8px; }\r\n.qc-verification-result { margin-top: auto; flex-shrink: 0; }\r\n.qc-verification-result[data-status="verified"] { background: #22a447; border-color: #2bb653; color: #fff; }\r\n.qc-file-link { min-height: 38px; padding: 8px 13px; border: 1px solid transparent; border-radius: 7px; color: var(--qc-muted); font: 12px/1.3 var(--qc-font); user-select: none; }\r\n.qc-file-link:hover { background: #2a2a2a; border-color: #ffffff25; }\r\n\r\n.qc-construction .qc-sampling { gap: 5px; }\r\n\r\n.qc-signing .qc-visual { gap: 7px; }\r\n.qc-signing .qc-polynomial { gap: 8px; padding: 10px; }\r\n.qc-signing .qc-polynomial > svg { height: 76px; }\r\n';
   }
 });
 
@@ -5943,7 +6196,7 @@ var require_verification = __commonJS({
     var DSA = require_mldsa();
     var hex = (bytes) => Buffer.from(bytes).toString("hex");
     module2.exports = function verificationPanel(plugin, result, { onClose, onUpdate, downloadUrl } = {}) {
-      const R = BdApi.React, { h, p, button, field, formula, code, Icon, Tabs, Variables, Polynomial } = createUI(R);
+      const R = BdApi.React, { h, p, button, field, formula, code, Icon, Tabs, Variables, Values, ChallengeSampling, Polynomial } = createUI(R);
       const stages = ["Sender key", "Rebuild commitment", "Check challenge"];
       function Panel() {
         const [step, setStep] = R.useState(0), [row, setRow] = R.useState(0);
@@ -5968,7 +6221,7 @@ var require_verification = __commonJS({
         R.useEffect(() => {
           if (verification && (step === 2 || !verification.trace)) onUpdate?.(verification);
         }, [step, verification]);
-        const t = verification?.trace, params = DSA.parameters(result.scheme);
+        const t = verification?.trace, params = t && DSA.parameters(verification.scheme);
         const sigma = result.file.signature_sigma;
         const status = verification?.status || "checking";
         const title = status === "verified" ? "Signature verified" : status === "failed" ? "Signature failed" : status === "checking" ? "Checking signature\u2026" : "Signature not verified";
@@ -5980,41 +6233,49 @@ var require_verification = __commonJS({
           left = h(
             R.Fragment,
             null,
-            h(Variables, { items: [["pk = (\u03C1, t\u2081)", `${params.label} \xB7 ${verification.keySource}`], ["q / d", "8380417 / 13"], ["k / \u2113", `${params.k} / ${params.l}`], ["\u03C3 = (c\u0303, z, h)", `${verification.signatureBytes} encoded bytes`]] }),
-            h("h3", null, "Start with the saved sender key"),
-            p("This key comes from your local identity or saved contact. Compare it with the sender through a trusted channel when you first exchange keys."),
-            formula("A = ExpandA(\u03C1)"),
-            p("The public seed rebuilds A. The encoded public vector t\u2081 stores the high part of t, with 320 bytes per polynomial."),
-            formula("tr = H(pk),   \u03BC = H(tr \u2225 M\u2032)"),
-            p(`Qcord signs the canonical encrypted envelope (${verification.payloadBytes} bytes): kem, nonce, encrypted message, and GCM tag. Pure ML-DSA formats it as M\u2032 = 0 \u2225 0 \u2225 M for an empty context.`)
+            h("h3", null, "Read the signature and sender key"),
+            p("Qcord reads three values from the attachment. The challenge seed c\u0303 is the hash to check, the response z helps reconstruct the commitment, and the hints h mark adjustments to its high bits."),
+            p("The verifier uses those values and the sender\u2019s saved public key to rebuild the commitment. Hashing it with the same message representative should give the same challenge seed."),
+            h(Variables, { items: [["pk = (\u03C1, t\u2081)", `${params.label} \xB7 NIST category ${params.category}`], ["d", "13 low bits per coefficient"], ["k / \u2113", `${params.k} rows / ${params.l} columns in A`], ["\u03C3 = (c\u0303, z, h)", `${verification.signatureBytes} encoded bytes`]] }),
+            h(
+              "details",
+              { className: "qc-signature-math" },
+              h("summary", null, h(Icon, { name: "chevron" }), "How the public key is used"),
+              p("ExpandA uses the public seed \u03C1 to rebuild A. The verifier hashes the public key into tr and uses it with the formatted encrypted envelope M\u2032 to compute \u03BC."),
+              formula("A = ExpandA(\u03C1)"),
+              formula("tr = H(pk),   \u03BC = H(tr \u2225 M\u2032)")
+            )
           );
           right = h(
             R.Fragment,
             null,
             field("Saved public signature key", h("textarea", { readOnly: true, rows: 4, value: verification.publicKey })),
+            h("small", { className: "qc-muted" }, verification.keySource),
             h(
               "div",
               { className: "qc-keyparts qc-signature-parts" },
               h("div", null, h("strong", null, "\u03C1 seed"), h("span", null, "32 bytes")),
               h("div", null, h("strong", null, "Encoded t\u2081"), h("span", null, `${320 * params.k} bytes \xB7 ${params.k} polynomials`))
             ),
-            code(`\u03C1 \xB7 ${hex(t.rho)}`),
-            code(`tr \xB7 ${hex(t.tr)}`),
-            code(`\u03BC \xB7 ${hex(t.mu)}`)
+            h(Values, { items: [["Public seed \u03C1", hex(t.rho)], ["Public key hash tr", hex(t.tr)], ["Message representative \u03BC", hex(t.mu)]] })
           );
         } else if (step === 1) {
           left = h(
             R.Fragment,
             null,
             h("h3", null, "Rebuild the signer's commitment"),
-            p("Lecture 8, slides 10, 17 and 25: the response z = y + cs\u2081 lets the verifier reconstruct the commitment without learning the secret."),
-            formula("Az \u2212 ct = A(y + cs\u2081) \u2212 c(As\u2081 + s\u2082)"),
-            formula("Az \u2212 ct = w \u2212 cs\u2082"),
-            p("The lecture's simplified check compares the high bits. Full ML-DSA uses the rounded public key and the hint vector h:"),
-            formula("c = SampleInBall(c\u0303)"),
+            p("Recover c from the challenge seed. Combine c, the response z, and the rounded public key to get close to the signer\u2019s Ay. Apply the hints to recover the original commitment\u2019s high bits."),
             formula("w\u2032 = Az \u2212 c \xB7 t\u2081 \xB7 2\u1D48  (mod q)"),
             formula("w\u2032\u2081 = UseHint(h, w\u2032)"),
-            p("Each hint corrects a high-bit boundary affected by the omitted low bits. The values shown are reconstructed from this file and the saved key.")
+            h(Variables, { items: [["c\u0303", "challenge seed from the signature"], ["z", "masked response from the signature"], ["t\u2081", "high part of t from the public key"], ["h", "hint bits from the signature"]] }),
+            h(
+              "details",
+              { className: "qc-signature-math" },
+              h("summary", null, h(Icon, { name: "chevron" }), "Why the reconstruction works"),
+              h(ChallengeSampling, { tau: params.tau }),
+              formula("Az \u2212 ct = Ay \u2212 cs\u2082"),
+              p("With the full vector t, the terms containing As\u2081 cancel. The verifier has t\u2081 \xB7 2\u1D48, so UseHint adjusts the high bits at the positions marked by h.")
+            )
           );
           right = h(
             R.Fragment,
@@ -6029,22 +6290,18 @@ var require_verification = __commonJS({
             R.Fragment,
             null,
             h("h3", null, "Compare the challenge hashes"),
-            p("Lecture 8, slides 17 and 25:"),
-            formula("H(M \u2225 HighBits(Az \u2212 ct)) = c"),
-            p("Full ML-DSA hashes the message representative and the encoded, hint-corrected high bits:"),
-            formula("c\u0303\u2032 = H(\u03BC \u2225 w1Encode(w\u2032\u2081))"),
-            formula("c\u0303\u2032 = c\u0303"),
-            formula("\u2016z\u2016\u221E < \u03B3\u2081 \u2212 \u03B2,   weight(h) \u2264 \u03C9"),
-            p("Accept only when both the challenge comparison and the bounds pass. This reconstruction is checked against the bundled ML-DSA verifier's result.")
+            p("Repeat the signer\u2019s hash with the recovered commitment and \u03BC from the received message."),
+            formula("c\u0303\u2032 = H(\u03BC \u2225 w\u2081Encode(w\u2032\u2081), \u03BB/4)"),
+            p("The signature passes when the two challenge seeds match and the response and hints are within their limits.")
           );
           right = h(
             R.Fragment,
             null,
-            h("div", { className: "qc-verification-result", "data-status": status, role: "status" }, h(Icon, { name: status === "verified" ? "check" : "shieldX" }), h("strong", null, title)),
             field("Received challenge c\u0303", h("textarea", { "aria-label": "Received challenge c tilde", readOnly: true, rows: 2, value: hex(Buffer.from(t.expected, "base64")) })),
             field("Recomputed challenge c\u0303\u2032", h("textarea", { "aria-label": "Recomputed challenge c tilde prime", readOnly: true, rows: 2, value: hex(Buffer.from(t.computed, "base64")) })),
             h(Variables, { items: [["c\u0303\u2032 = c\u0303", t.computed === t.expected ? "Match" : "Mismatch"], ["\u2016z\u2016\u221E < \u03B3\u2081 \u2212 \u03B2", `${t.zNorm} < ${t.zBound} \xB7 ${t.zNorm < t.zBound ? "Pass" : "Fail"}`], ["weight(h) \u2264 \u03C9", `${t.hintCount} \u2264 ${t.hintBound} \xB7 ${t.hintCount <= t.hintBound ? "Pass" : "Fail"}`], ["Saved-key verification", status === "verified" ? "Pass" : "Fail"]] }),
-            p(verification.reason)
+            p(verification.reason),
+            h("div", { className: "qc-verification-result", "data-status": status, role: "status" }, h(Icon, { name: status === "verified" ? "check" : "shieldX" }), h("strong", null, title))
           );
         }
         return h(
@@ -6058,7 +6315,7 @@ var require_verification = __commonJS({
             { className: "qc-footer" },
             button("Previous step", () => setStep(step - 1), { disabled: step === 0 }),
             h("span", { className: "qc-feedback", role: "status" }, error || verification?.reason || "Checking\u2026"),
-            downloadUrl && h("a", { className: "qc-file-link", href: downloadUrl, download: true }, h(Icon, { name: "upload" }), "Download .qcord"),
+            downloadUrl && h("a", { className: "qc-file-link qc-quiet", href: downloadUrl, download: true }, h(Icon, { name: "download" }), "Download .qcord"),
             step < 2 ? button("Next", () => setStep(step + 1), { className: "qc-primary", disabled: !t }) : button("Done", onClose, { className: "qc-primary" })
           )
         );

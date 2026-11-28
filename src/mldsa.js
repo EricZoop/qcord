@@ -6,10 +6,12 @@ const {shake128, shake256} = require("@noble/hashes/sha3.js");
 const {encode, decode} = require("./mlkem");
 const Q = 8380417, N = 256;
 const presets = {
-    "ml-kem-512": {label: "ML-DSA-44", k: 4, l: 4, gamma1: 2 ** 17, gamma2: (Q - 1) / 88, tau: 39, eta: 2, omega: 80, challengeBytes: 32},
-    "ml-kem-768": {label: "ML-DSA-65", k: 6, l: 5, gamma1: 2 ** 19, gamma2: (Q - 1) / 32, tau: 49, eta: 4, omega: 55, challengeBytes: 48},
-    "ml-kem-1024": {label: "ML-DSA-87", k: 8, l: 7, gamma1: 2 ** 19, gamma2: (Q - 1) / 32, tau: 60, eta: 2, omega: 75, challengeBytes: 64}
+    "ml-dsa-44": {label: "ML-DSA-44", category: 2, k: 4, l: 4, gamma1: 2 ** 17, gamma2: (Q - 1) / 88, tau: 39, eta: 2, omega: 80, challengeBytes: 32},
+    "ml-dsa-65": {label: "ML-DSA-65", category: 3, k: 6, l: 5, gamma1: 2 ** 19, gamma2: (Q - 1) / 32, tau: 49, eta: 4, omega: 55, challengeBytes: 48},
+    "ml-dsa-87": {label: "ML-DSA-87", category: 5, k: 8, l: 7, gamma1: 2 ** 19, gamma2: (Q - 1) / 32, tau: 60, eta: 2, omega: 75, challengeBytes: 64}
 };
+const schemes = Object.keys(presets);
+const schemeOf = sigma => schemes.find(scheme => presets[scheme].l === sigma?.z?.length);
 const parameters = scheme => {
     if (!Object.hasOwn(presets, scheme)) throw new Error("Unsupported signature parameter set.");
     return presets[scheme];
@@ -108,4 +110,4 @@ function verificationTrace(publicKey, payload, sigma, scheme) {
     return {rho, t1, tr, mu, c, wApprox, w1, computed: Buffer.from(computed).toString("base64"), expected: sigma.c_tilde,
         zNorm: Math.max(...sigma.z.flat().map(Math.abs)), zBound: p.gamma1 - p.tau * p.eta, hintCount: sigma.h.reduce((n, h) => n + h.length, 0), hintBound: p.omega, ...p};
 }
-module.exports = {parameters, blank, encodeSignature, decodeSignature, verificationTrace, ntt, Q};
+module.exports = {schemes, schemeOf, parameters, blank, encodeSignature, decodeSignature, verificationTrace, ntt, Q};

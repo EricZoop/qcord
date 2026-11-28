@@ -79,7 +79,10 @@
 .qc-variables dd { margin: 2px 0 0; color: var(--qc-muted); font-size: 10px; }
 .qc-equation { font: 23px/1.4 "Cambria Math", "STIX Two Math", serif; color: #f1f3f5; padding: 4px 0; overflow-wrap: anywhere; flex: 0 0 auto; }
 .qc-code { display: block; font: 11px/1.7 var(--qc-font); font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; color: #dee8ee; }
-.qc-secret-values { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--qc-line); border-radius: 8px; background: #0001; }
+.qc-secret-values { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--qc-line); border-radius: 8px; background: #0001; }
+.qc-secret-values dt { color: var(--qc-muted); font-size: 11px; font-weight: 600; }
+.qc-secret-values dd { margin: 0; }
+.qc-secret-values .qc-code { font-size: 10px; line-height: 1.45; }
 .qc-keyparts { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; flex: 0 0 auto; }
 .qc-keyparts > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: #488faf14; border-top: 2px solid #488faf; border-radius: 0 0 5px 5px; }
 .qc-keyparts > div + div { background: #65abd010; border-color: #65abd0; }
@@ -103,7 +106,6 @@
 .qc-noise-paths > div { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-left: 2px solid #488faf65; background: #488faf0c; }
 .qc-noise-paths strong { font: 16px/1.3 "Cambria Math", "STIX Two Math", serif; }
 .qc-noise-paths small { font-size: 9px; }
-.qc-sampling-equation { font: 17px/1.4 "Cambria Math", "STIX Two Math", serif; }
 .qc-construction-equations { display: flex; flex-direction: column; gap: 5px; }
 .qc-construction .qc-explanation { gap: 8px; }
 .qc-awaiting { padding: 20px 4px; display: flex; flex-direction: column; gap: 8px; }
@@ -158,6 +160,11 @@
 .qc-my-keys { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .qc-my-keys h3 { font-size: 14px; }
 .qc-my-keys p { font-size: 11px; line-height: 1.6; }
+.qc-keygen > section { display: grid; gap: 6px; margin-top: 10px; }
+.qc-keygen small, .qc-keygen li::marker { color: var(--qc-muted); }
+.qc-keygen ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
+.qc-keygen ol .qc-equation { font-size: 18px; }
+.qc-copy-key svg { width: 14px; height: 14px; flex: 0 0 14px; }
 .qc-key-field { display: flex; flex-direction: column; gap: 7px; }
 .qc-key-field textarea { display: block; }
 .qc-key-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
@@ -274,9 +281,10 @@
 .qc-public-keys textarea { height: 132px; }
 .qc-my-keys > *, .qc-key-field { flex-shrink: 0; }
 .qc-my-keys button, .qc-contact-sidebar > button { align-self: flex-start; }
-.qc-key-toolbar { justify-content: space-between; }
+.qc-key-footer { display: flex; justify-content: space-between; gap: 8px; }
+.qc-key-mode { display: flex; flex-direction: column; gap: 5px; }
 .qc-key-toolbar button { flex: 0 0 auto; }
-.qc-equation, .qc-math, .qc-inline-math, .qc-compression strong, .qc-sampling-equation, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }
+.qc-equation, .qc-math, .qc-compression strong, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }
 .qc-math { font-size: 15px; line-height: 1.4; }
 .qc-panel textarea::selection, .qc-panel input::selection, .qc-panel code::selection { background: #245a7680; color: #fff; }
 @media (max-width: 620px) { .qc-public-keys { grid-template-columns: minmax(0, 1fr); } }
@@ -286,3 +294,20 @@
 .qc-keyparts span { color: #d5e7eb; }
 .qc-private-keys .qc-label-row { flex-wrap: wrap; gap: 4px 8px; }
 .qc-private-keys .qc-key-actions { margin-left: auto; }
+
+.qc-construction .qc-visual { gap: 9px; }
+.qc-construction .qc-polynomial > svg { height: 86px; }
+.qc-noise-paths span { font-size: 10px; color: var(--qc-muted); }
+.qc-signing .qc-explanation { gap: 7px; }
+.qc-signing .qc-equation { font-size: 21px; padding: 0; }
+.qc-signature-math[open] { display: flex; flex-direction: column; gap: 8px; }
+.qc-verification-result { margin-top: auto; flex-shrink: 0; }
+.qc-verification-result[data-status="verified"] { background: #22a447; border-color: #2bb653; color: #fff; }
+.qc-file-link { min-height: 38px; padding: 8px 13px; border: 1px solid transparent; border-radius: 7px; color: var(--qc-muted); font: 12px/1.3 var(--qc-font); user-select: none; }
+.qc-file-link:hover { background: #2a2a2a; border-color: #ffffff25; }
+
+.qc-construction .qc-sampling { gap: 5px; }
+
+.qc-signing .qc-visual { gap: 7px; }
+.qc-signing .qc-polynomial { gap: 8px; padding: 10px; }
+.qc-signing .qc-polynomial > svg { height: 76px; }

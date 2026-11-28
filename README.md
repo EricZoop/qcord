@@ -2,13 +2,23 @@
 
 A BetterDiscord course tool using **ML-KEM-512, ML-KEM-768, and ML-KEM-1024** (768 by default). Inspect the recipient's public key, derive K, construct `u, v`, then encrypt a message with K. Install the generated **qcord.plugin.js** in BetterDiscord's Plugins folder.
 
-**Your keys** cycles through the three security levels. The public encapsulation/signature keys are side by side, with their private keys beneath in matching columns. Each has its own Copy control; private keys have independent Reveal controls. Explanatory hints stay above the fields. The selected recipient opens the contact editor, where both public keys can be saved.
+**Your keys** has separate ML-KEM and ML-DSA selectors. Cycle each selector and choose **Apply** to use that pair of modes. Each key family has its own public and private keys. Each Copy control shows a checkmark for one second, and private keys have independent Reveal controls. The contact editor shows the detected mode beneath each public key field.
 
-New attachments are signed with **ML-DSA-44 / 65 / 87**, matching the selected ML-KEM level. **Auto verify** checks decrypted messages against the saved contact's signature key (or your own key for sent messages). Discord's message author determines whose key is used; a file never supplies a trusted verification key. Missing keys and unsigned legacy files remain explicitly unverified.
+Outgoing encryption uses the recipient’s saved ML-KEM key. Signing uses your applied **ML-DSA-44 / 65 / 87** key. **Auto verify** checks decrypted messages against the saved contact's signature key or your own key for sent messages. Discord's message author determines whose key is used. Missing keys and unsigned legacy files remain explicitly unverified.
 
 The existing top-right Qcord message control opens **Check Signature Challenge**. It becomes a check for a verified signature or an error shield with a red bubble for a failed one. With automatic verification off, the control changes when you reach the final challenge check. Download .qcord is available inside the walkthrough.
 
-The walkthrough uses the supplied **PQC Lecture 8**, slides 10, 17 and 25: `Az - ct = w - cs2` and `H(M || HighBits(Az - ct)) = c`. It then expands the simplified equation into full ML-DSA: `c = SampleInBall(c_tilde)`, `w' = Az - c*t1*2^d`, `w1' = UseHint(h, w')`, and `c_tilde' = H(mu || w1Encode(w1'))`. It shows the actual reconstructed high-bit polynomials, received/recomputed challenges, response norm, and hint weight. The reconstruction must agree with the bundled noble ML-DSA verifier before display.
+The signature walkthrough starts with the commitment, challenge, and response. The verifier reads the signature from the attachment, reconstructs the commitment with the sender’s saved public key, and checks that hashing it with the message gives the same challenge seed. The walkthrough includes the cancellation algebra and shows how `SampleInBall` and `UseHint` work.
+
+Expand **How KeyGen makes these keys** below the key fields to follow the random seeds into the public and private keys. Each expanded explanation shows the algorithm’s NIST category.
+
+| ML-KEM | NIST category | ML-DSA | NIST category |
+| --- | --- | --- | --- |
+| ML-KEM-512 | 1 | ML-DSA-44 | 2 |
+| ML-KEM-768 | 3 | ML-DSA-65 | 3 |
+| ML-KEM-1024 | 5 | ML-DSA-87 | 5 |
+
+[NIST FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf) · [NIST FIPS 204](https://nvlpubs.nist.gov/nistpubs/fips/NIST.FIPS.204.pdf)
 
 
 The walkthrough starts with the recipient's key:
@@ -16,7 +26,8 @@ The walkthrough starts with the recipient's key:
 1. **Recipient key**: save `public_encaps` and inspect `t̂` and `Â`. The 1184-byte key contains 1152 bytes of encoded `t̂` plus the 32-byte seed `ρ`. `t̂` has 3 polynomials; `Â` has 3 × 3. Each polynomial has 256 coefficients modulo 3329.
 2. **Derive K**: sample fresh 32-byte `m`, then compute `(K, r) = SHA3-512(m ∥ SHA3-256(ek))`. The first 32 output bytes are K; the last 32 are the encryption seed r.
 3. **Construct u, v**: follow the same seed r from the preceding step through PRF₂ and SamplePolyCBD₂. Nonces 0, 1, 2 generate y; 3, 4, 5 generate e₁; 6 generates e₂. Then ŷ = NTT(y) feeds the u/v equations and worked coefficients. Both u and the single polynomial v have overview plots and detailed coefficient inspectors. The independent polynomial trace must reproduce the library's 1088-byte ciphertext exactly.
-4. **Message & attach**: enter the message, encrypt it with AES-256-GCM using K, and review the exact JSON attachment. Attaching saves K locally when Save receipts is enabled. Press Send in Discord to share the file.
+4. **Write message**: enter your text and preview the unsigned encrypted draft. Qcord encrypts each edit with AES-256-GCM using K and a fresh nonce.
+5. **Sign & attach**: sign the encrypted draft and inspect the response, hints, challenge, or exact attachment JSON. Attaching saves K locally when Save receipts is enabled. Press Send in Discord to share the file.
 
 Open **Your keys** to share your encapsulation key. All key fields use the same layout. The actual private-key textbox is blurred until revealed; its Copy button is hidden with space reserved so revealing it does not move anything. The selected recipient in the toolbar opens a panel with fields for the recipient’s encapsulation and optional signature public keys. All three levels are accepted. Keys are raw Base64; ML-KEM DER keys remain importable. Supplied key, contact, reset, copy, and upload icons inherit the theme's text color and are bundled with their attribution.
 
@@ -43,11 +54,11 @@ v = tᵀy + μ + e₂
 
 FIPS 203 calls the ephemeral vector y; a course may call it r⃗. It is distinct from the 32-byte seed r. In row notation the first equation is `uᵀ = yᵀA + e₁ᵀ`, matching the course's `rA + e₁`. Products occur in `ℤ₃₃₂₉[X]/(X²⁵⁶ + 1)`; implementation and displayed traces use the NTT arithmetic of Algorithm 14.
 
-The version-6 `.qcord` file groups its ciphertext polynomials in `kem` (key encapsulation mechanism):
+The version-3 `.qcord` file groups its ciphertext polynomials in `kem` (key encapsulation mechanism):
 
 ```json
 {
-  "qcord_version": 6,
+  "qcord_version": 3,
   "kem": {
     "u": ["2, 3, or 4 arrays of 256 compressed coefficients"],
     "v": ["256 compressed coefficients"]
@@ -79,11 +90,11 @@ Successfully decrypted attachments display as white text with Discord Markdown, 
 
 Failed or unsupported files stay visible as their original attachments. Automatic downloads accept HTTPS Discord CDN attachment URLs, and parsing is limited to 1 MiB; BetterDiscord's native fetch buffers downloads before the size check. Repeated scans reuse pending or completed results. Stopping Qcord, resetting config, or replacing keys clears displayed plaintext and restores the original attachments.
 
-The version-5 local config starts with `auto_encrypt`, `auto_decrypt`, `auto_verify`, and `save_receipts`, followed by `config_version`, `key_sets`, and `recipients`. Each of the three security levels in `key_sets` stores `public_encaps`, `private_decaps`, `public_signature`, and `private_signature` in that order. Unused levels have blank strings until first generated. Existing version-4 configs migrate without changing keys or receipts. Version-5 message files remain readable with their original authenticated structure. Each recipient stores their public key once and `{ "message_epoch": 1794690000000, "k": "32-byte shared key in Base64" }` per attached message. The epoch is the Unix timestamp in milliseconds used in the attachment filename. Sender replay looks up that epoch and decrypts directly with K. Turn off **Save receipts** beside Auto encrypt/decrypt to stop retaining keys for new attachments; existing receipts remain. New drafts always sample fresh m; neither m nor plaintext is saved.
+The local config starts with `active_kem` and `active_dsa`, followed by the automatic mode settings. `kem_set` holds `public_encaps` and `private_decaps` per parameter set. `dsa_set` holds `public_signature` and `private_signature` per parameter set. Existing configs migrate with their keys and receipts. Versions 5 and 6 of the message format retain their original authenticated structure. Each recipient stores their public keys and `{ "message_epoch": 1794690000000, "k": "32-byte shared key in Base64" }` per attached message. The epoch is the Unix timestamp in milliseconds used in the attachment filename. Sender replay looks up that epoch and decrypts directly with K. Turn off **Save receipts** beside Auto encrypt/decrypt to stop retaining keys for new attachments. New drafts always sample fresh m. The config retains only the shared key for replay.
 
 **Clear config & reset key**, in **Your keys**, shows a confirmation warning. Confirming deletes saved contacts, saved message keys, and all encryption/signature identities, then generates a new ML-KEM-768 pair and restores the switch defaults. Share the new public key with contacts. Older files need the old private-key/config backup. Installing and enabling this version also cleans stale `learning_*` fields, multi-set `key_pairs`, old toggles, and redundant parameter settings, including configurations already marked version 2.
 
-This is a course tool, not a FIPS-validated module. [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf) defines ML-KEM; AES-GCM is the application message layer. Retaining K for course replay differs from the standard's ephemeral-data lifecycle. The config contains unencrypted private material; keep it local. JavaScript cannot guarantee memory erasure. Version-3 encrypted-chat files and version-4 KEM-only files are not loaded. Ordinary Discord sending works normally when auto-encrypt is off. Discord's private send API can change; automatic encryption stays unavailable if Qcord cannot install its send hook.
+This is a course tool, not a FIPS-validated module. [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf) defines ML-KEM; AES-GCM is the application message layer. Retaining K for course replay differs from the standard's ephemeral-data lifecycle. The config contains unencrypted private material; keep it local. JavaScript cannot guarantee memory erasure. The supported attachment formats are the current nested version 3, legacy flat version 5, and legacy nested version 6. Ordinary Discord sending works normally when auto-encrypt is off. Discord's private send API can change; automatic encryption stays unavailable if Qcord cannot install its send hook.
 
 Each new `.qcord` file still gets a fresh encapsulation and m. This walkthrough does not introduce shared conversation sessions or signature schemes.
 

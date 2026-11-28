@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const {PQC} = require("../src/pqc");
 const M = require("../src/mlkem");
+const DSA = require("../src/mldsa");
 const packet = require("../src/packet");
 const message = require("../src/message");
 const Encapsulation = require("../src/messaging");
@@ -14,7 +15,7 @@ const Ajv = require("ajv/dist/2020");
 const ajv = new Ajv({allErrors: true});
 const fileSchema = ajv.compile(JSON.parse(fs.readFileSync("schemas/qcord.schema.json", "utf8")));
 const configSchema = ajv.compile(JSON.parse(fs.readFileSync("schemas/config.schema.json", "utf8")));
-const scheme = "ml-kem-768", raw = key => Buffer.from(key.bytes).toString("base64");
+const scheme = "ml-kem-768", signatureScheme = "ml-dsa-65", raw = key => Buffer.from(key.bytes).toString("base64");
 let store = {}, channel = "100", staged = [];
 let sent = [], unpatches = [];
 const actions = {sendMessage: async (channelId, value) => {sent.push({channelId,value});return {shouldClear:true};},editMessage(){}};
@@ -51,16 +52,17 @@ test("all three security levels round-trip keys, traces, packets and signature i
     for (const level of ["ml-kem-512", "ml-kem-768", "ml-kem-1024"]) {
         const keys = await sender.generateKeys(level), params = parameters(level);
         assert.equal(keys.publicKey.bytes.length, params.publicBytes);
-        assert.ok(keys.publicSignature.length > 1000);
-        assert.equal(PQC.validateSignatureKey(keys.publicSignature, level), keys.publicSignature);
+        const signature = await sender.generateSignatureKeys();
+        assert.equal(PQC.readSignatureKey(signature.public_signature).scheme, signatureScheme);
         for (const [key, type] of [[keys.publicKey, "spki"], [keys.privateKey, "pkcs8"]]) {
             const imported = type === "spki" ? PQC.createPublicKey(key.export({type, format: "base64"})) : PQC.createPrivateKey(key.export({type, format: "base64"}));
             assert.ok(imported.equals(key));
         }
-        sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(keys.publicKey), public_signature: keys.publicSignature}], level);
+        sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(keys.publicKey), public_signature: signature.public_signature}], level);
         let draft = await sender.prepareEncapsulation("100", undefined, "Initial draft");
         draft = sender.updateDraftMessage(draft, "Every level works");
         assert.equal(draft.scheme, level);
+        assert.equal(draft.packet.qcord_version, 3);
         assert.equal(draft.trace.u.length, params.k);
         assert.ok(fileSchema(draft.packet), JSON.stringify(fileSchema.errors));
         assert.equal((await sender.decapsulateFile(draft.wire)).text, "Every level works");
@@ -70,7 +72,7 @@ test("all three security levels round-trip keys, traces, packets and signature i
     }
     assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
     await assert.rejects(PQC.generateKeyPair("unknown"), /Unsupported/);
-    assert.throws(() => PQC.validateSignatureKey("AAAA", scheme), /length/);
+    assert.throws(() => PQC.readSignatureKey("AAAA"), /length/);
 });
 
 test("sender saved K and recipient dk decrypt the same single-envelope message, including exact Unicode", async () => {
@@ -152,24 +154,24 @@ test("migration cleans a version-2 config with stale prefixed fields and retains
         learning_config_version: 1, learning_key_pairs: {[scheme]: {public_key_spki_base64: stale.publicKey.export({type: "spki", format: "base64"}), private_key_pkcs8_base64: stale.privateKey.export({type: "pkcs8", format: "base64"})}},
         learning_parameter_set: "ml-kem-1024", learning_quantum_conversations: true, learning_dm_partners: [], dm_partners: [], recipients: [{channel_id: "100", user_id: "2", public_encaps: raw(stale.publicKey), encapsulations: []}], parameter_set: "ml-kem-768", encrypt_outgoing_messages: false, decrypt_incoming_messages: false};
     config.initialize();
-    assert.deepEqual(Object.keys(store).sort(), ["auto_decrypt", "auto_encrypt", "auto_verify", "config_version", "key_sets", "recipients", "save_receipts"]);
-    assert.equal(store.key_sets[scheme].public_encaps, raw(current.publicKey)); assert.equal(store.key_sets[scheme].private_decaps, raw(current.privateKey)); assert.equal(store.recipients.length, 1);
+    assert.deepEqual(Object.keys(store).sort(), ["active_dsa", "active_kem", "auto_decrypt", "auto_encrypt", "auto_verify", "dsa_set", "kem_set", "qcord_version", "recipients", "save_receipts"]);
+    assert.equal(store.kem_set[scheme].public_encaps, raw(current.publicKey)); assert.equal(store.kem_set[scheme].private_decaps, raw(current.privateKey)); assert.equal(store.recipients.length, 1);
     assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
     store.learning_key_pairs = {obsolete: true}; config.initialize(); assert.equal(store.learning_key_pairs, undefined);
 });
 
 test("clear config rotates the public/private pair, deletes contacts and m, invalidates pending work and survives reload", async () => {
-    const {sender} = await pair(); const oldPublic = store.key_sets[scheme].public_encaps, oldPrivate = sender.keyPairs.get(scheme).privateKey.bytes;
+    const {sender} = await pair(); const oldPublic = store.kem_set[scheme].public_encaps, oldPrivate = sender.keyPairs.get(scheme).privateKey.bytes;
     const draft = await sender.prepareEncapsulation("100", scheme, "Old text"); await sender.saveDraft(draft);
     const pending = sender.prepareEncapsulation("100", scheme, "Pending");
     const rejected = assert.rejects(pending, /stopped/);
     const resetting = sender.clearConfig();
     await assert.rejects(sender.prepareEncapsulation("100"), /stopped/);
     const fresh = await resetting; await rejected;
-    assert.notEqual(store.key_sets[scheme].public_encaps, oldPublic); assert.equal(store.key_sets[scheme].public_encaps, raw(fresh.publicKey));
+    assert.notEqual(store.kem_set[scheme].public_encaps, oldPublic); assert.equal(store.kem_set[scheme].public_encaps, raw(fresh.publicKey));
     assert.ok(oldPrivate.every(x => x === 0)); assert.deepEqual(store.recipients, []);
-    assert.ok(PQC.createPublicKey(PQC.createPrivateKey(store.key_sets[scheme].private_decaps)).equals(PQC.createPublicKey(store.key_sets[scheme].public_encaps)));
-    assert.equal(raw((await client().generateKeys()).publicKey), store.key_sets[scheme].public_encaps);
+    assert.ok(PQC.createPublicKey(PQC.createPrivateKey(store.kem_set[scheme].private_decaps)).equals(PQC.createPublicKey(store.kem_set[scheme].public_encaps)));
+    assert.equal(raw((await client().generateKeys()).publicKey), store.kem_set[scheme].public_encaps);
     await assert.rejects(sender.saveDraft(draft), /key changed/);
     assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
 });
@@ -248,7 +250,7 @@ test("receipt preference skips new keys, preserves old receipts, and survives re
     await assert.rejects(sender.openFile(second.wire, "100", second.message_epoch), /Could not decrypt/);
     assert.equal((await receiver.decapsulateFile(second.wire)).text, "Unsaved");
     config.initialize(); assert.equal(config.load("save_receipts"), false);
-    assert.deepEqual(Object.keys(store), ["auto_encrypt", "auto_decrypt", "auto_verify", "save_receipts", "config_version", "key_sets", "recipients"]);
+    assert.deepEqual(Object.keys(store), ["active_kem", "active_dsa", "auto_encrypt", "auto_decrypt", "auto_verify", "save_receipts", "qcord_version", "kem_set", "dsa_set", "recipients"]);
     sender.setSaveReceipts(true); await sender.stageDraft(second);
     assert.equal(store.recipients[0].encapsulations.length, 2);
     await sender.clearConfig(); assert.equal(sender.saveReceipts, true); assert.equal(store.save_receipts, true);
@@ -257,10 +259,11 @@ test("receipt preference skips new keys, preserves old receipts, and survives re
 test("version-3 receipts migrate m to K without losing old messages or config order", async () => {
     const {sender} = await pair();
     const draft = await sender.prepareEncapsulation("100", scheme, "Legacy");
+    delete store.qcord_version;
     store.config_version = 3;
     store.recipients[0].encapsulations = [{m: Buffer.from(draft.trace.m).toString("base64")}];
     config.initialize();
-    assert.equal(store.config_version, 5);
+    assert.equal(store.qcord_version, 3);
     assert.equal(store.recipients[0].encapsulations[0].message_epoch, null);
     assert.equal(store.recipients[0].encapsulations[0].m, undefined);
     assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
@@ -289,11 +292,11 @@ test("epoch receipt lookup caches its index and reopens directly without ML-KEM 
 
 
 test("ML-DSA signs all levels, reproduces lecture verification values, and rejects tampering", async () => {
-    const DSA = require("../src/mldsa");
     reset(); const sender = client();
-    for (const level of ["ml-kem-512", "ml-kem-768", "ml-kem-1024"]) {
+    for (const [level, dsa] of [["ml-kem-512", "ml-dsa-65"], ["ml-kem-768", "ml-dsa-87"], ["ml-kem-1024", "ml-dsa-44"]]) {
+        const [, signature] = await sender.applyKeyModes(scheme, dsa);
         const keys = await sender.generateKeys(level);
-        sender.saveRecipients("100", [{user_id:"2", public_encaps:raw(keys.publicKey), public_signature:keys.publicSignature}], level);
+        sender.saveRecipients("100", [{user_id:"2", public_encaps:raw(keys.publicKey), public_signature:signature.public_signature}], level);
         const draft = await sender.prepareEncapsulation("100", level, "Signed contents");
         const result = {scheme:level, file:draft.packet, channelId:"100", source:"Recipient dk"};
         const verified = sender.verifyFileSignature(result, true, true);
@@ -301,7 +304,7 @@ test("ML-DSA signs all levels, reproduces lecture verification values, and rejec
         assert.equal(verified.trace.computed, verified.trace.expected);
         assert.ok(verified.trace.zNorm < verified.trace.zBound);
         assert.equal(verified.trace.c.filter(x => x !== 0).length, verified.trace.tau);
-        assert.deepEqual(DSA.decodeSignature(DSA.encodeSignature(draft.packet.signature_sigma, level), level), draft.packet.signature_sigma);
+        assert.deepEqual(DSA.decodeSignature(DSA.encodeSignature(draft.packet.signature_sigma, dsa), dsa), draft.packet.signature_sigma);
         assert.ok(fileSchema(draft.packet), JSON.stringify(fileSchema.errors));
         const edited = sender.updateDraftMessage(draft, "Changed text");
         assert.equal(sender.verifyFileSignature({...result, file:edited.packet}).status, "verified");
@@ -309,11 +312,11 @@ test("ML-DSA signs all levels, reproduces lecture verification values, and rejec
             const changed = structuredClone(draft.packet); mutate(changed);
             assert.equal(sender.verifyFileSignature({...result, file:changed}, true, true).status,"failed");
         }
-        const highNorm=structuredClone(draft.packet); highNorm.signature_sigma.z[0][0]=DSA.parameters(level).gamma1;
+        const highNorm=structuredClone(draft.packet); highNorm.signature_sigma.z[0][0]=DSA.parameters(dsa).gamma1;
         assert.equal(sender.verifyFileSignature({...result,file:highNorm},true,true).status,"failed");
         const malformed = structuredClone(draft.packet); malformed.signature_sigma.h[0]=[4,4];
         assert.throws(()=>packet.parse(JSON.stringify(malformed)),/hint/);
-        const other = await PQC.generateSignatureKeys(level);
+        const other = await PQC.generateSignatureKeys(dsa);
         sender.saveRecipients("100",[{user_id:"2",public_encaps:raw(keys.publicKey),public_signature:Buffer.from(other.publicKey).toString("base64")}],level);
         assert.equal(sender.verifyFileSignature(result,true,true).status,"failed", "Never trusts a signature against an unrelated saved key");
         assert.equal(sender.verifyFileSignature({...result, source:"Saved sender K", authorId:"2", requireAuthor:true}).status,"failed", "A contact replaying your signed file is checked against the contact key, even if you have a receipt");
@@ -334,31 +337,78 @@ test("ML-DSA signs all levels, reproduces lecture verification values, and rejec
     }
 });
 
+test("all nine combinations use the recipient KEM mode and the sender's applied signature mode", async () => {
+    reset();
+    const sender = client(), receiver = client();
+    receiver.autoVerify = true;
+    for (const dsa of DSA.schemes) {
+        const [local, signature] = await sender.applyKeyModes("ml-kem-512", dsa);
+        config.initialize();
+        assert.equal(store.active_kem, "ml-kem-512");
+        assert.equal(store.active_dsa, dsa);
+        for (const kem of ["ml-kem-512", "ml-kem-768", "ml-kem-1024"]) {
+            const recipient = await sender.generateKeys(kem);
+            sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(recipient.publicKey)}], kem);
+            const draft = await sender.prepareEncapsulation("100", undefined, "Independent modes");
+            assert.equal(packet.schemeOf(draft.packet), kem);
+            assert.equal(DSA.schemeOf(draft.packet.signature_sigma), dsa);
+            assert.ok(fileSchema(draft.packet), JSON.stringify(fileSchema.errors));
+
+            receiver.saveRecipients("100", [{user_id: "2", public_encaps: raw(local.publicKey), public_signature: signature.public_signature}], local.scheme);
+            const opened = await receiver.openFile(draft.wire, "100", null, {authorId: "2", requireAuthor: true});
+            assert.equal(opened.text, "Independent modes");
+            assert.equal(opened.signatureStatus, "verified");
+            assert.equal(opened.verification.scheme, dsa);
+        }
+    }
+});
+
 
 test("version-4 migration groups every level without changing identities, toggles or receipts", async () => {
     const {sender} = await pair();
     for (const level of ["ml-kem-512", "ml-kem-1024"]) await sender.generateKeys(level);
+    for (const level of DSA.schemes) await sender.generateSignatureKeys(level);
     const draft = await sender.prepareEncapsulation("100", scheme, "Retained receipt");
     await sender.saveDraft(draft);
-    const before = structuredClone(store), sets = before.key_sets;
+    const before = structuredClone(store), kem = before.kem_set;
+    const signatures = Object.fromEntries(Object.keys(kem).map(level => [level, before.dsa_set[parameters(level).signature.toLowerCase()]]));
+    const sets = Object.fromEntries(Object.keys(kem).map(level => [level, {...kem[level], ...signatures[level]}]));
     store = {config_version: 4, auto_encrypt: true, auto_decrypt: false, auto_verify: true, save_receipts: false,
         public_encaps: sets[scheme].public_encaps, private_decaps: sets[scheme].private_decaps, public_signature: "", private_signature: "",
         security_keys: Object.fromEntries(["ml-kem-512", "ml-kem-1024"].map(level => [level, {public_encaps: sets[level].public_encaps, private_decaps: sets[level].private_decaps}])),
-        signature_keys: Object.fromEntries(Object.entries(sets).map(([level, keys]) => [level, {public_signature: keys.public_signature, private_signature: keys.private_signature}])), recipients: before.recipients};
+        signature_keys: signatures, recipients: before.recipients};
     config.initialize();
-    assert.equal(store.config_version, 5);
-    assert.deepEqual(store.key_sets, sets);
-    assert.deepEqual(Object.keys(store).slice(0, 4), ["auto_encrypt", "auto_decrypt", "auto_verify", "save_receipts"]);
-    for (const keys of Object.values(store.key_sets)) assert.deepEqual(Object.keys(keys), ["public_encaps", "private_decaps", "public_signature", "private_signature"]);
+    assert.equal(store.qcord_version, 3);
+    assert.deepEqual(store.kem_set, before.kem_set);
+    assert.deepEqual(store.dsa_set, before.dsa_set);
+    assert.deepEqual(Object.keys(store).slice(0, 4), ["active_kem", "active_dsa", "auto_encrypt", "auto_decrypt"]);
     assert.deepEqual([store.auto_encrypt, store.auto_decrypt, store.auto_verify, store.save_receipts], [true, false, true, false]);
     assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
     const snapshot = structuredClone(store); config.initialize(); assert.deepEqual(store, snapshot);
+    for (const marker of [{config_version: 5}, {qcord_version: 3}]) {
+        store = {...snapshot, key_sets: sets, ...marker};
+        delete store.active_kem; delete store.active_dsa;
+        delete store.kem_set; delete store.dsa_set;
+        if (marker.config_version) delete store.qcord_version;
+        config.initialize();
+        assert.deepEqual(store, snapshot);
+    }
+    const migrated = {...snapshot, active_kem: "ml-kem-1024", active_dsa: "ml-dsa-44"};
+    for (const selectionAtTop of [false, true]) {
+        const {active_kem, active_dsa, kem_set, dsa_set, ...rest} = migrated;
+        store = selectionAtTop ? {...rest, active_kem, active_dsa, kem_keys: kem_set, dsa_keys: dsa_set}
+            : {...rest, kem_keys: {active: active_kem, ...kem_set}, dsa_keys: {active: active_dsa, ...dsa_set}};
+        config.initialize();
+        assert.deepEqual(store, migrated);
+        assert.deepEqual(Object.keys(store), Object.keys(migrated));
+        assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
+    }
     assert.equal((await client().openFile(draft.wire, "100", draft.message_epoch)).text, "Retained receipt");
-    const oldSignature = store.key_sets[scheme].public_signature;
-    await sender.clearConfig(); assert.notEqual(store.key_sets[scheme].public_signature, oldSignature);
+    const oldSignature = store.dsa_set[signatureScheme].public_signature;
+    await sender.clearConfig(); assert.notEqual(store.dsa_set[signatureScheme].public_signature, oldSignature);
 });
 
-test("legacy version-5 files still decrypt with their original authenticated structure", async () => {
+test("legacy versions 5 and 6 preserve their authenticated structures and signatures", async () => {
     const {sender, receiver} = await pair();
     const draft = await sender.prepareEncapsulation("100", scheme, "Original file");
     const legacy = {qcord_version: 5, u: draft.packet.kem.u, v: draft.packet.kem.v};
@@ -367,10 +417,20 @@ test("legacy version-5 files still decrypt with their original authenticated str
         legacy.encrypted_message = message.seal("Original file", key, legacy);
         assert.ok(fileSchema(legacy), JSON.stringify(fileSchema.errors));
         assert.equal((await receiver.decapsulateFile(packet.stringify(legacy))).text, "Original file");
-        const moved = {qcord_version: 6, kem: {u: legacy.u, v: legacy.v}, encrypted_message: legacy.encrypted_message};
+        const moved = {qcord_version: 3, kem: {u: legacy.u, v: legacy.v}, encrypted_message: legacy.encrypted_message};
         await assert.rejects(receiver.decapsulateFile(packet.stringify(moved)), /Could not decrypt/, "Changing authenticated envelope without resealing fails");
         const mixed = {...draft.packet, u: legacy.u};
         assert.throws(() => packet.parse(JSON.stringify(mixed)), /Unexpected/);
         assert.equal(fileSchema(mixed), false);
+        const signed = {...draft.packet, qcord_version: 6};
+        signed.encrypted_message = message.seal("Original file", key, signed);
+        const keys = await sender.generateSignatureKeys();
+        const signature = PQC.sign(packet.signaturePayload(signed), keys.private_signature, signatureScheme);
+        signed.signature_sigma = DSA.decodeSignature(signature, signatureScheme);
+        assert.ok(fileSchema(signed), JSON.stringify(fileSchema.errors));
+        const read = await receiver.decapsulateFile(packet.stringify(signed));
+        assert.equal(read.text, "Original file");
+        assert.equal(sender.verifyFileSignature({file: signed, scheme, source: "Saved sender K"}, true).status, "verified");
+        await assert.rejects(receiver.decapsulateFile(packet.stringify({...signed, qcord_version: 3})), /Could not decrypt/);
     } finally { key.fill(0); }
 });

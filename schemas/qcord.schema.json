@@ -15,7 +15,10 @@
       ],
       "properties": {
         "qcord_version": {
-          "const": 6
+          "enum": [
+            3,
+            6
+          ]
         },
         "encrypted_message": {
           "type": "object",
@@ -46,7 +49,7 @@
           }
         },
         "signature_sigma": {
-          "anyOf": [
+          "oneOf": [
             {
               "type": "object",
               "additionalProperties": false,
@@ -55,7 +58,7 @@
                 "z",
                 "h"
               ],
-              "description": "FIPS 204 Algorithms 26-27: sigma encodes the challenge seed c_tilde, response vector z, and hint vector h. Qcord placeholders only.",
+              "description": "Blank signature retained for older attachments.",
               "properties": {
                 "c_tilde": {
                   "type": "string",
@@ -75,43 +78,121 @@
               }
             },
             {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "c_tilde",
-                "z",
-                "h"
-              ],
-              "properties": {
-                "c_tilde": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              "title": "ML-DSA-44",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/signed"
                 },
-                "z": {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "minItems": 256,
-                    "maxItems": 256,
-                    "items": {
-                      "type": "integer"
-                    }
-                  }
-                },
-                "h": {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "maxItems": 80,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 255
+                {
+                  "type": "object",
+                  "properties": {
+                    "c_tilde": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
+                    },
+                    "z": {
+                      "type": "array",
+                      "minItems": 4,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -131071,
+                          "maximum": 131072
+                        }
+                      }
+                    },
+                    "h": {
+                      "type": "array",
+                      "minItems": 4,
+                      "maxItems": 4,
+                      "items": {
+                        "type": "array",
+                        "maxItems": 80
+                      }
                     }
                   }
                 }
-              }
+              ]
+            },
+            {
+              "title": "ML-DSA-65",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/signed"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "c_tilde": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9+/]{64}$"
+                    },
+                    "z": {
+                      "type": "array",
+                      "minItems": 5,
+                      "maxItems": 5,
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -524287,
+                          "maximum": 524288
+                        }
+                      }
+                    },
+                    "h": {
+                      "type": "array",
+                      "minItems": 6,
+                      "maxItems": 6,
+                      "items": {
+                        "type": "array",
+                        "maxItems": 55
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "title": "ML-DSA-87",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/signed"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "c_tilde": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$"
+                    },
+                    "z": {
+                      "type": "array",
+                      "minItems": 7,
+                      "maxItems": 7,
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -524287,
+                          "maximum": 524288
+                        }
+                      }
+                    },
+                    "h": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "type": "array",
+                        "maxItems": 75
+                      }
+                    }
+                  }
+                }
+              ]
             }
           ]
         },
@@ -183,192 +264,7 @@
             }
           ]
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "kem": {
-                "type": "object",
-                "properties": {
-                  "u": {
-                    "type": "array",
-                    "minItems": 2,
-                    "maxItems": 2
-                  }
-                }
-              },
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 44,
-                    "maxLength": 44
-                  },
-                  "z": {
-                    "type": "array",
-                    "minItems": 4,
-                    "maxItems": 4,
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "minimum": -131071,
-                        "maximum": 131072
-                      }
-                    }
-                  },
-                  "h": {
-                    "type": "array",
-                    "minItems": 4,
-                    "maxItems": 4,
-                    "items": {
-                      "type": "array",
-                      "maxItems": 80
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kem": {
-                "type": "object",
-                "properties": {
-                  "u": {
-                    "type": "array",
-                    "minItems": 3,
-                    "maxItems": 3
-                  }
-                }
-              },
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 64,
-                    "maxLength": 64
-                  },
-                  "z": {
-                    "type": "array",
-                    "minItems": 5,
-                    "maxItems": 5,
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "minimum": -524287,
-                        "maximum": 524288
-                      }
-                    }
-                  },
-                  "h": {
-                    "type": "array",
-                    "minItems": 6,
-                    "maxItems": 6,
-                    "items": {
-                      "type": "array",
-                      "maxItems": 55
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kem": {
-                "type": "object",
-                "properties": {
-                  "u": {
-                    "type": "array",
-                    "minItems": 4,
-                    "maxItems": 4
-                  }
-                }
-              },
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "signature_sigma": {
-                "type": "object",
-                "properties": {
-                  "c_tilde": {
-                    "type": "string",
-                    "minLength": 88,
-                    "maxLength": 88
-                  },
-                  "z": {
-                    "type": "array",
-                    "minItems": 7,
-                    "maxItems": 7,
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "minimum": -524287,
-                        "maximum": 524288
-                      }
-                    }
-                  },
-                  "h": {
-                    "type": "array",
-                    "minItems": 8,
-                    "maxItems": 8,
-                    "items": {
-                      "type": "array",
-                      "maxItems": 75
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      ]
+      }
     },
     {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -501,5 +397,46 @@
         }
       ]
     }
-  ]
+  ],
+  "$defs": {
+    "signed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "c_tilde",
+        "z",
+        "h"
+      ],
+      "properties": {
+        "c_tilde": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        },
+        "z": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 256,
+            "maxItems": 256,
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "h": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 80,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          }
+        }
+      }
+    }
+  }
 }

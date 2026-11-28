@@ -1,6 +1,6 @@
 {
   "name": "qcord",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Qcord: ML-KEM encrypted attachments and ML-DSA signature walkthroughs for BetterDiscord",
   "scripts": {

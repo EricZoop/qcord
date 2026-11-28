@@ -18,8 +18,8 @@ export function installFilePreview(plugin, data) {
     document.body.append(dock);
     let latest = null;
     const serialize = plugin.serializeDraft.bind(plugin);
-    plugin.serializeDraft = draft => {
-        const result = serialize(draft);
+    plugin.serializeDraft = (...args) => {
+        const result = serialize(...args);
         latest = {name: `${result.message_epoch}.qcord`, wire: result.wire};
         messageButton.textContent = latest.name;
         messageButton.disabled = false;

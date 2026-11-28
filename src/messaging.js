@@ -10,14 +10,14 @@ const {ACTIVE_SCHEME, MAX_DECODED_FILE_SIZE} = require("./constants");
 const raw = key => Buffer.from(key.bytes).toString("base64");
 
 module.exports = class Encapsulation {
-    async generateKeys(scheme = ACTIVE_SCHEME) {
+    async generateKeys(scheme = config.load("active_kem")) {
         if (!this.running || this.resetting) throw new Error("Enable Qcord and wait for reset to finish.");
         parameters(scheme);
         if (this.keyPairs.has(scheme)) return this.keyPairs.get(scheme);
         if (this.keyTasks.has(scheme)) return this.keyTasks.get(scheme);
         const session = this.session;
         const task = (async () => {
-            const saved = config.load("key_sets")?.[scheme] || {};
+            const saved = config.load("kem_set")[scheme];
             const publicEncaps = saved.public_encaps, privateDecaps = saved.private_decaps;
             let keys;
             if (publicEncaps || privateDecaps) {
@@ -26,26 +26,47 @@ module.exports = class Encapsulation {
             } else {
                 keys = {scheme, ...await PQC.generateKeyPair(scheme)};
                 this.checkSession(session);
-                config.saveKeySet(scheme, {public_encaps: raw(keys.publicKey), private_decaps: raw(keys.privateKey)});
+                config.saveKeyPair("kem_set", scheme, {public_encaps: raw(keys.publicKey), private_decaps: raw(keys.privateKey)});
             }
             this.checkSession(session);
-            if (!saved.public_signature || !saved.private_signature) {
-                const pair = await PQC.generateSignatureKeys(scheme);
-                try {
-                    this.checkSession(session);
-                    config.saveKeySet(scheme, {public_signature: Buffer.from(pair.publicKey).toString("base64"), private_signature: Buffer.from(pair.privateKey).toString("base64")});
-                } finally { pair.privateKey.fill(0); }
-            }
-            const identity = config.load("key_sets")[scheme];
-            if (PQC.signaturePublicKey(identity.private_signature, scheme) !== identity.public_signature) throw new Error("Saved public and private signature keys do not match.");
-            keys.publicSignature = identity.public_signature;
-            keys.privateSignature = identity.private_signature;
             this.keyPairs.set(scheme, keys);
             return keys;
         })();
         this.keyTasks.set(scheme, task);
         try { return await task; }
         finally { if (this.keyTasks.get(scheme) === task) this.keyTasks.delete(scheme); }
+    }
+
+    async generateSignatureKeys(scheme = config.load("active_dsa")) {
+        const session = this.session;
+        this.checkSession(session);
+        DSA.parameters(scheme);
+        if (this.keyTasks.has(scheme)) return this.keyTasks.get(scheme);
+        const task = (async () => {
+            const saved = config.load("dsa_set")[scheme];
+            if (saved.public_signature || saved.private_signature) {
+                if (PQC.signaturePublicKey(saved.private_signature, scheme) !== saved.public_signature) throw new Error("Saved public and private signature keys do not match.");
+                return {scheme, ...saved};
+            }
+            const pair = await PQC.generateSignatureKeys(scheme);
+            try {
+                this.checkSession(session);
+                const keys = {public_signature: Buffer.from(pair.publicKey).toString("base64"), private_signature: Buffer.from(pair.privateKey).toString("base64")};
+                config.saveKeyPair("dsa_set", scheme, keys);
+                return {scheme, ...keys};
+            } finally { pair.privateKey.fill(0); }
+        })();
+        this.keyTasks.set(scheme, task);
+        try { return await task; }
+        finally { if (this.keyTasks.get(scheme) === task) this.keyTasks.delete(scheme); }
+    }
+
+    async applyKeyModes(kemScheme, signatureScheme) {
+        const session = this.session;
+        const keys = await Promise.all([this.generateKeys(kemScheme), this.generateSignatureKeys(signatureScheme)]);
+        this.checkSession(session);
+        config.applyKeyModes(kemScheme, signatureScheme);
+        return keys;
     }
 
     checkSession(session) {
@@ -91,7 +112,7 @@ module.exports = class Encapsulation {
         if (key.asymmetricKeyType !== scheme) throw new Error("The key does not match the selected ML-KEM parameter set.");
         const encoded = raw(key);
         const previous = this.getRecipients(channelId, scheme)[0];
-        const entry = {channel_id: channelId, user_id, public_encaps: encoded, public_signature: public_signature ? PQC.validateSignatureKey(public_signature, scheme) : "",
+        const entry = {channel_id: channelId, user_id, public_encaps: encoded, public_signature: public_signature.trim() ? PQC.readSignatureKey(public_signature).encoded : "",
             encapsulations: previous?.public_encaps === encoded ? previous.encapsulations : []};
         const saved = config.load("recipients") || [];
         const index = saved.findIndex(row => row.channel_id === channelId);
@@ -107,41 +128,44 @@ module.exports = class Encapsulation {
         this.attachments?.clear(); this.scheduleMount?.();
     }
 
-    async prepareEncapsulation(channelId, scheme, text = "") {
+    async prepareEncapsulation(channelId, scheme, text = "", {sign = true} = {}) {
         scheme ||= this.getSavedPartners().find(row => row.channel_id === channelId)?.key_algorithm || ACTIVE_SCHEME;
         this.checkSession(this.session);
         const partner = this.getDirectPartner(channelId);
         const row = this.getRecipients(channelId, scheme)[0];
         if (!row || row.user_id !== partner.userId) throw new Error(`Save this recipient's ${parameters(scheme).label} public key first.`);
         const session = this.session;
-        await this.generateKeys(scheme);
+        const signatureScheme = sign ? (await this.generateSignatureKeys()).scheme : undefined;
         this.checkSession(session);
         const result = await PQC.encapsulate(PQC.createPublicKey(row.public_encaps), true);
         try {
             this.checkSession(session);
             const file = packet.fromCiphertext(result.ciphertext, scheme);
             file.encrypted_message = message.seal(text, result.sharedKey, file);
-            return this.serializeDraft({channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace});
+            return this.serializeDraft({channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace}, {sign, signatureScheme});
         } catch (error) { require("./mlkem").wipe(result.trace); throw error; }
         finally { result.sharedKey.fill(0); result.m.fill(0); }
     }
 
-    serializeDraft(draft) {
-        const identity = config.load("key_sets")?.[draft.scheme];
-        if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
-        draft.packet.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(draft.packet), identity.private_signature, draft.scheme), draft.scheme);
-        const wire = packet.stringify(draft.packet);
+    serializeDraft(draft, {sign = true, signatureScheme = config.load("active_dsa")} = {}) {
+        const file = {...draft.packet};
+        if (sign) {
+            const identity = config.load("dsa_set")[signatureScheme];
+            if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
+            file.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(file), identity.private_signature, signatureScheme), signatureScheme);
+        } else delete file.signature_sigma;
+        const wire = packet.stringify(file);
         if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file exceeds 1 MiB. Shorten the message.");
-        return {...draft, wire};
+        return {...draft, packet: file, wire};
     }
 
-    updateDraftMessage(draft, text) {
+    updateDraftMessage(draft, text, options) {
         this.checkSession(this.session);
         const key = message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes);
         try {
             const file = {...draft.packet};
             file.encrypted_message = message.seal(text, key, file);
-            return this.serializeDraft({...draft, packet: file});
+            return this.serializeDraft({...draft, packet: file}, options);
         } finally { key.fill(0); }
     }
 
@@ -158,8 +182,9 @@ module.exports = class Encapsulation {
         try {
             this.checkSession(session);
             if (!equalBytes(restored.ciphertext, ciphertext)) throw new Error("Draft no longer matches its m value.");
-            const ownPublic = config.load("key_sets")?.[draft.scheme]?.public_signature;
-            if (DSA.blank(file.signature_sigma) || !ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, draft.scheme), packet.signaturePayload(file), ownPublic, draft.scheme)) throw new Error("Draft signature no longer matches your signing identity.");
+            const signatureScheme = DSA.schemeOf(file.signature_sigma);
+            const ownPublic = config.load("dsa_set")[signatureScheme]?.public_signature;
+            if (!ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, signatureScheme), packet.signaturePayload(file), ownPublic, signatureScheme)) throw new Error("Draft signature no longer matches your signing identity.");
             if (!message.open(file, restored.sharedKey).length) throw new Error("Write a message before attaching.");
             // Re-read after async work, preserving unrelated saves and detecting replacement.
             const current = config.load("recipients") || [];
@@ -182,7 +207,7 @@ module.exports = class Encapsulation {
         this.checkSession(session);
         const {packet: file, ciphertext} = packet.parse(text);
         const scheme = packet.schemeOf(file);
-        if (!this.keyPairs.has(scheme) && !config.load("key_sets")?.[scheme]?.private_decaps) throw new Error("No saved decapsulation key.");
+        if (!this.keyPairs.has(scheme) && !config.load("kem_set")[scheme]?.private_decaps) throw new Error("No saved decapsulation key.");
         const keys = await this.generateKeys(scheme);
         const sharedKey = await PQC.decapsulate(keys.privateKey, ciphertext);
         try {
@@ -231,24 +256,26 @@ module.exports = class Encapsulation {
 
     verifyFileSignature(result, verify = true, inspect = false) {
         this.checkSession(this.session);
-        const {file, channelId, scheme} = result;
+        const {file, channelId} = result;
         const currentUserId = BdApi.Webpack.getStore?.("UserStore")?.getCurrentUser?.()?.id;
         const own = result.authorId ? result.authorId === currentUserId : result.source === "Saved sender K";
         const keySource = own ? "Your saved signing key" : "Contact's saved signing key";
         if (!verify) return {status: "unchecked", reason: "Signature has not been checked.", keySource};
         if (DSA.blank(file.signature_sigma)) return {status: "unsigned", reason: "This older file has no signature. Its sender cannot be verified.", keySource};
+        const scheme = DSA.schemeOf(file.signature_sigma);
         if (result.requireAuthor && !result.authorId) return {status: "missing-author", reason: "Discord could not identify this message's author. No signature identity is assumed.", keySource};
         let publicKey;
-        if (own) publicKey = config.load("key_sets")?.[scheme]?.public_signature;
+        if (own) publicKey = config.load("dsa_set")[scheme]?.public_signature;
         else {
             const partner = this.getDirectPartner(channelId);
             if (result.authorId && result.authorId !== partner.userId) return {status: "missing-author", reason: "Message author does not match this contact.", keySource};
-            publicKey = this.getRecipients(channelId, scheme).find(row => row.user_id === partner.userId)?.public_signature;
+            publicKey = this.getRecipients(channelId).find(row => row.user_id === partner.userId)?.public_signature;
         }
         if (!publicKey) return {status: "missing-key", reason: "Save the sender's public signature key in the recipient panel before verifying.", keySource};
+        if (PQC.readSignatureKey(publicKey).scheme !== scheme) return {status: "missing-key", reason: `Save the sender's ${DSA.parameters(scheme).label} public signature key before verifying.`, keySource};
         const payload = packet.signaturePayload(file), signature = DSA.encodeSignature(file.signature_sigma, scheme);
         const valid = PQC.verify(signature, payload, publicKey, scheme);
-        const verification = {status: valid ? "verified" : "failed", reason: valid ? "Signature matches the saved public key and this encrypted envelope." : "Signature does not match the saved public key or this encrypted envelope.", keySource, publicKey, payloadBytes: payload.length, signatureBytes: signature.length};
+        const verification = {status: valid ? "verified" : "failed", reason: valid ? "Signature matches the saved public key and this encrypted envelope." : "Signature does not match the saved public key or this encrypted envelope.", keySource, publicKey, scheme, payloadBytes: payload.length, signatureBytes: signature.length};
         if (inspect) {
             verification.trace = DSA.verificationTrace(Buffer.from(publicKey, "base64"), payload, file.signature_sigma, scheme);
             const traceValid = verification.trace.computed === verification.trace.expected && verification.trace.zNorm < verification.trace.zBound && verification.trace.hintCount <= verification.trace.hintBound;
@@ -275,6 +302,7 @@ module.exports = class Encapsulation {
             this.resetting = false;
             keys.privateKey.bytes.fill(0);
             keys = await this.generateKeys(ACTIVE_SCHEME);
+            await this.generateSignatureKeys();
             this.mountButtons?.();
             for (const notify of this.modeListeners || []) notify();
             for (const reset of this.resets || []) reset(keys);

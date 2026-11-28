@@ -38,6 +38,14 @@ module.exports = function createUI(R) {
     function Variables({items}) {
         return h("dl", {className: "qc-variables", "aria-label": "Known variables"}, items.map(([symbol, value]) => h("div", {key: symbol}, h("dt", null, symbol), h("dd", null, value))));
     }
+    function Values({items}) {
+        return h("dl", {className: "qc-secret-values"}, items.map(([label, value]) => h("div", {key: label},
+            h("dt", null, label), h("dd", null, h("code", {className: "qc-code", "aria-label": label}, value)))));
+    }
+    function ChallengeSampling({tau}) {
+        return h(R.Fragment, null, formula("c = SampleInBall(c̃)"),
+            p(`SampleInBall expands c̃ with SHAKE256. From 256 coefficient positions, it chooses ${tau} distinct positions and assigns +1 or −1 to each. The rest are zero. The same seed always gives the same polynomial.`));
+    }
     function Sparkline({values = []}) {
         const min = Math.min(0, ...values), max = Math.max(1, ...values), span = Math.max(1, max - min);
         const points = values.filter((_, i) => i % 4 === 0).map((v, i, a) => `${i / Math.max(1, a.length - 1) * 100},${25 - (v - min) / span * 23}`).join(" ");
@@ -81,5 +89,5 @@ module.exports = function createUI(R) {
             h("div", {className: "qc-scrubber"}, field("Coefficient index", h("input", {type: "range", min: 0, max: values.length - 1, value: i, "aria-valuetext": `Coefficient ${i}: ${values[i] ?? 0}`, style: {"--qc-progress": `${i / Math.max(1, values.length - 1) * 100}%`}, onChange: e => choose(Number(e.target.value))}))),
             h("div", {className: "qc-coefficient-strip", "aria-label": "Nearby coefficients"}, Array.from({length: 7}, (_, offset) => i + offset - 3).map(j => j < 0 || j >= values.length ? h("span", {key: j, "aria-hidden": true}) : button(h(R.Fragment, null, h("small", null, j), values[j]), () => choose(j), {key: j, "aria-pressed": j === i, title: `Coefficient ${j}`}))));
     }
-    return {h, button, field, formula, code, p, Icon, Tabs, Switch, Avatar, Variables, Sparkline: R.memo(Sparkline), KeyParts, Polynomial: R.memo(Polynomial)};
+    return {h, button, field, formula, code, p, Icon, Tabs, Switch, Avatar, Variables, Values, ChallengeSampling, Sparkline: R.memo(Sparkline), KeyParts, Polynomial: R.memo(Polynomial)};
 };

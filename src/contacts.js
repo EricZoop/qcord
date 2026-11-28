@@ -1,24 +1,35 @@
 "use strict";
 
 const {PQC} = require("./pqc");
-const {ACTIVE_SCHEME} = require("./constants");
 const {parameters, PARAMETER_SETS} = require("./parameters");
+const DSA = require("./mldsa");
 const config = require("./config");
 const dismissOnBackdrop = require("./dialog");
 const raw = key => Buffer.from(key.bytes).toString("base64");
+const kemSchemes = Object.keys(PARAMETER_SETS);
+const nextMode = (schemes, current) => schemes[(schemes.indexOf(current) + 1) % schemes.length];
+function keyMode(text, detect) {
+    if (!text.trim()) return "No key entered";
+    try { return detect(text); }
+    catch { return "Mode not recognized"; }
+}
 
 module.exports = function createContacts(R, ui) {
-    const {h, button, field, p, Icon, Avatar} = ui;
-    return function Contacts({plugin, channel, keys, view = "contacts", onSelect, onChanged, onClose}) {
-        const [ownKeys, setOwnKeys] = R.useState(keys), [level, setLevel] = R.useState(ACTIVE_SCHEME);
-        const keyParams = parameters(level);
+    const {h, button, field, p, formula, Icon, Avatar} = ui;
+    return function Contacts({plugin, channel, view = "contacts", onSelect, onChanged, onSignatureModeChanged, onClose}) {
+        const [level, setLevel] = R.useState(() => config.load("active_kem"));
+        const [signatureLevel, setSignatureLevel] = R.useState(() => config.load("active_dsa"));
+        const [[ownKeys, ownSignature], setOwnKeys] = R.useState([]);
+        const keyParams = parameters(ownKeys?.scheme || level), sigParams = DSA.parameters(ownSignature?.scheme || signatureLevel);
         const [signatureText, setSignatureText] = R.useState("");
         const tab = view, [query, setQuery] = R.useState("");
         const [rows, setRows] = R.useState(() => plugin.getSavedPartners()), [selected, setSelected] = R.useState(channel || plugin.currentChannel());
-        const [keyText, setKeyText] = R.useState(""), [dkText, setDkText] = R.useState("");
+        const [keyText, setKeyText] = R.useState("");
         const [signatureRevealed, setSignatureRevealed] = R.useState(false);
-        const [revealed, setRevealed] = R.useState(false), [confirmReset, setConfirmReset] = R.useState(false), [confirmRestore, setConfirmRestore] = R.useState(false);
+        const [revealed, setRevealed] = R.useState(false), [confirmReset, setConfirmReset] = R.useState(false);
         const [busy, setBusy] = R.useState(false), [error, setError] = R.useState(""), [notice, setNotice] = R.useState("");
+        const [copied, setCopied] = R.useState({});
+        const copyTimers = R.useRef({});
         const dialog = R.useRef(null), alive = R.useRef(true), pending = R.useRef(false);
         const row = rows.find(r => r.channel_id === selected);
         const contact = id => { try { return {id, userId: rows.find(r => r.channel_id === id)?.user_id || plugin.getDirectPartner(id).userId}; } catch { return null; } };
@@ -27,17 +38,41 @@ module.exports = function createContacts(R, ui) {
         R.useEffect(() => {
             dialog.current.showModal(); const close = () => dialog.current?.close(); plugin.dialogs.add(close);
             const unbind = dismissOnBackdrop(dialog.current, close);
-            return () => { alive.current = false; plugin.dialogs.delete(close); unbind(); };
+            return () => {
+                alive.current = false;
+                for (const timer of Object.values(copyTimers.current)) clearTimeout(timer);
+                plugin.dialogs.delete(close);
+                unbind();
+            };
         }, []);
         R.useEffect(() => { setKeyText(row?.public_encaps || ""); setSignatureText(row?.public_signature || ""); setError(""); setNotice(""); }, [selected, row?.public_encaps, row?.public_signature]);
-        R.useEffect(() => { if (level === ACTIVE_SCHEME) setOwnKeys(keys); }, [keys]);
+        R.useEffect(() => {
+            if (tab !== "keys") return;
+            Promise.all([plugin.generateKeys(level), plugin.generateSignatureKeys(signatureLevel)])
+                .then(keys => { if (alive.current) setOwnKeys(keys); })
+                .catch(e => { if (alive.current) setError(e.message); });
+        }, []);
+        const contactKem = R.useMemo(() => keyMode(keyText, text => parameters(PQC.createPublicKey(text).asymmetricKeyType).label), [keyText]);
+        const contactDsa = R.useMemo(() => keyMode(signatureText, text => DSA.parameters(PQC.readSignatureKey(text).scheme).label), [signatureText]);
         async function run(task) {
             if (pending.current || !alive.current || !plugin.running) return;
             pending.current = true; setBusy(true); setError(""); setNotice("");
             try { await task(); } catch (e) { if (alive.current) setError(e.message); }
             finally { pending.current = false; if (alive.current) setBusy(false); }
         }
-        const copy = value => run(async () => { await navigator.clipboard.writeText(value); if (alive.current) setNotice("Copied."); });
+        function copyButton(key, getValue, {className = "", ...props} = {}) {
+            const id = `${ownKeys?.scheme}:${ownSignature?.scheme}:${key}`;
+            return button(h(R.Fragment, null, h(Icon, {name: copied[id] ? "check" : "copy"}), "Copy"), () => run(async () => {
+                await navigator.clipboard.writeText(getValue());
+                if (!alive.current) return;
+                clearTimeout(copyTimers.current[id]);
+                setCopied(current => ({...current, [id]: true}));
+                copyTimers.current[id] = setTimeout(() => {
+                    delete copyTimers.current[id];
+                    setCopied(current => ({...current, [id]: false}));
+                }, 1000);
+            }), {className: `qc-quiet qc-copy-key ${className}`, ...props});
+        }
         return h("dialog", {ref: dialog, className: "qcord-dialog qc-contacts-dialog", "aria-label": tab === "keys" ? "Your keys" : "Contacts", onClose},
             h("div", {className: "qc-panel qc-contacts"},
                 h("header", {className: "qc-contact-header"}, h("h3", {className: "qc-panel-title"}, h(Icon, {name: tab === "keys" ? "keys" : "contacts"}), tab === "keys" ? "Your keys" : "Contacts"),
@@ -51,7 +86,7 @@ module.exports = function createContacts(R, ui) {
                         }))),
                     h("section", {className: "qc-contact-detail"}, profile ? h(R.Fragment, null,
                         h("div", {className: "qc-person"}, h(Avatar, {profile}), h("div", null, h("h3", null, profile.displayName), p(profile.username))),
-                        h("div", {className: "qc-public-keys"}, field("Recipient public key", h("textarea", {rows: 5, value: keyText, disabled: busy, placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: e => {
+                        h("div", {className: "qc-public-keys"}, h("div", {className: "qc-key-field"}, field("Recipient public key", h("textarea", {rows: 5, value: keyText, disabled: busy, "aria-describedby": "qc-contact-kem-mode", placeholder: "Paste their ML-KEM public key or copied public-key bundle", onChange: e => {
                             const value = e.target.value;
                             try {
                                 const bundle = JSON.parse(value);
@@ -60,10 +95,9 @@ module.exports = function createContacts(R, ui) {
                                 }
                             } catch { /* Raw Base64 keys are also accepted. */ }
                             setKeyText(value);
-                        }})),
-                        field("Public signature key", h("textarea", {rows: 3, value: signatureText, disabled: busy, placeholder: "Paste their matching ML-DSA public signature key (optional)", onChange: e => setSignatureText(e.target.value)}))),
-                        p("Key length selects the security level automatically: 800, 1184, or 1568 decoded bytes. Save once for this DM."),
-                        p("Keep both public keys together for this contact. Signatures are checked against the public signature key you save here."),
+                        }})), h("small", {id: "qc-contact-kem-mode", className: "qc-muted"}, contactKem)),
+                        h("div", {className: "qc-key-field"}, field("Public signature key", h("textarea", {rows: 3, value: signatureText, disabled: busy, "aria-describedby": "qc-contact-dsa-mode", placeholder: "Paste their ML-DSA public signature key (optional)", onChange: e => setSignatureText(e.target.value)})),
+                            h("small", {id: "qc-contact-dsa-mode", className: "qc-muted"}, contactDsa))),
                         h("div", {className: "qc-row"}, button(row && keyText === row.public_encaps && signatureText === (row.public_signature || "") ? "Saved" : "Save key", () => run(async () => {
                             const publicKey = PQC.createPublicKey(keyText);
                             plugin.saveRecipients(selected, [{user_id: selectedContact.userId, public_encaps: raw(publicKey), public_signature: signatureText}], publicKey.asymmetricKeyType);
@@ -72,53 +106,60 @@ module.exports = function createContacts(R, ui) {
                         button("Select", () => { onSelect(selected); dialog.current.close(); }, {disabled: busy || !row, className: "qc-action"}),
                         row && button("Clear", () => { plugin.removePartner(selected, row.key_algorithm); setRows(plugin.getSavedPartners()); setKeyText(""); onChanged(); }, {className: "qc-quiet", disabled: busy}))) : p("Open a one-to-one DM to save a recipient."))) :
                 h("section", {className: "qc-my-keys"},
-                    h("div", {className: "qc-row qc-key-toolbar"},
-                    button(`${keyParams.label.replace("ML-KEM-", "ML-KEM ")} / ${keyParams.signature}`, () => run(async () => {
-                        const levels = Object.keys(PARAMETER_SETS), next = levels[(levels.indexOf(level) + 1) % levels.length];
-                        const pair = await plugin.generateKeys(next);
-                        if (alive.current) { setOwnKeys(pair); setLevel(next); setRevealed(false); setSignatureRevealed(false); }
-                    }), {className: "qc-action", "aria-label": "Cycle security level", title: "Click to cycle security levels", disabled: busy})),
-                    p(`ML-KEM NIST category ${keyParams.category}. Share the encapsulation and signature public keys from the same level.`),
-                    p(`Stored in this order: encoded t̂, then ρ. Together: ${keyParams.publicBytes} bytes / ${4 * Math.ceil(keyParams.publicBytes / 3)} Base64 characters.`),
-                    h("p", null, "KeyGen takes random d and computes ", h("span", {className: "qc-inline-math"}, `(ρ, σ) = G(d ∥ byte(${keyParams.k}))`), ". The public seed ρ reconstructs the matrix; secret s and noise e produce the public vector t̂."),
+                    h("div", {className: "qc-public-keys qc-key-toolbar"},
+                        h("div", {className: "qc-key-mode"}, button(parameters(level).label, () => setLevel(nextMode(kemSchemes, level)), {className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy}),
+                            ownKeys && level !== ownKeys.scheme && h("small", {className: "qc-muted"}, `Using ${keyParams.label}`)),
+                        h("div", {className: "qc-key-mode"}, button(DSA.parameters(signatureLevel).label, () => setSignatureLevel(nextMode(DSA.schemes, signatureLevel)), {className: "qc-action", "aria-label": "Cycle signature security level", title: "Cycle ML-DSA modes", disabled: busy}),
+                            ownSignature && signatureLevel !== ownSignature.scheme && h("small", {className: "qc-muted"}, `Using ${sigParams.label}`))),
                     h("div", {className: "qc-public-keys"},
                     h("div", {className: "qc-key-field"},
-                        h("div", {className: "qc-label-row"}, h("h3", null, "Public encapsulation key"), button(h(R.Fragment, null, h(Icon, {name: "copy"}), "Copy"), () => copy(raw(ownKeys.publicKey)), {disabled: !ownKeys || busy, className: "qc-quiet"})),
+                        h("div", {className: "qc-label-row"}, h("h3", null, "Public encapsulation key"), copyButton("ek", () => raw(ownKeys.publicKey), {disabled: !ownKeys || busy})),
                         h("textarea", {"aria-label": "Public encapsulation key", readOnly: true, rows: 3, value: ownKeys ? raw(ownKeys.publicKey) : "Generating key…"})),
                     h("div", {className: "qc-key-field"},
-                        h("div", {className: "qc-label-row"}, h("h3", null, "Public signature key"), button(h(R.Fragment, null, h(Icon, {name: "copy"}), "Copy"), () => copy(ownKeys.publicSignature), {disabled: !ownKeys || busy, className: "qc-quiet"})),
-                        h("textarea", {"aria-label": "Public signature key", readOnly: true, rows: 3, value: ownKeys?.publicSignature || "Generating signature key…"}))),
+                        h("div", {className: "qc-label-row"}, h("h3", null, "Public signature key"), copyButton("pk", () => ownSignature.public_signature, {disabled: !ownSignature || busy})),
+                        h("textarea", {"aria-label": "Public signature key", readOnly: true, rows: 3, value: ownSignature?.public_signature || "Generating signature key…"}))),
                     h("div", {className: "qc-public-keys qc-private-keys"},
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Private decapsulation key"), h("div", {className: "qc-key-actions"},
-                            button(h(R.Fragment, null, h(Icon, {name: "copy"}), "Copy"), () => copy(raw(ownKeys.privateKey)), {className: "qc-quiet qc-private-copy", style: {visibility: revealed ? "visible" : "hidden"}, "aria-label": "Copy private key", title: "Copy private key", disabled: !revealed || !ownKeys || busy}),
+                            copyButton("dk", () => raw(ownKeys.privateKey), {className: "qc-private-copy", style: {visibility: revealed ? "visible" : "hidden"}, "aria-label": "Copy private key", title: "Copy private key", disabled: !revealed || !ownKeys || busy}),
                             button(revealed ? "Hide" : "Reveal", () => setRevealed(!revealed), {className: "qc-quiet qc-reveal", disabled: !ownKeys, "aria-label": revealed ? "Hide private key" : "Reveal private key", "aria-expanded": revealed}))),
                         h("div", {className: "qc-private-key", "data-revealed": revealed, onClick: () => ownKeys && setRevealed(true)},
                             h("textarea", {"aria-label": "Private decapsulation key", "aria-hidden": !revealed, tabIndex: revealed ? 0 : -1, readOnly: true, rows: 3, value: ownKeys ? raw(ownKeys.privateKey) : "", onCopy: e => { if (!revealed) e.preventDefault(); }}))),
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Private signature key"), h("div", {className: "qc-key-actions"},
-                            button(h(R.Fragment, null, h(Icon, {name: "copy"}), "Copy"), () => copy(ownKeys.privateSignature), {className: "qc-quiet qc-signature-copy", style: {visibility: signatureRevealed ? "visible" : "hidden"}, "aria-label": "Copy private signature key", disabled: !signatureRevealed || !ownKeys || busy}),
-                            button(signatureRevealed ? "Hide" : "Reveal", () => setSignatureRevealed(!signatureRevealed), {className: "qc-quiet qc-reveal", disabled: !ownKeys, "aria-label": signatureRevealed ? "Hide private signature key" : "Reveal private signature key", "aria-expanded": signatureRevealed}))),
-                        h("div", {className: "qc-private-key", "data-revealed": signatureRevealed, onClick: () => ownKeys && setSignatureRevealed(true)},
-                            h("textarea", {"aria-label": "Private signature key", "aria-hidden": !signatureRevealed, tabIndex: signatureRevealed ? 0 : -1, readOnly: true, rows: 3, value: ownKeys?.privateSignature || "", onCopy: e => { if (!signatureRevealed) e.preventDefault(); }})))),
-                    h("details", {className: "qc-restore"}, h("summary", null, h(Icon, {name: "chevron"}), "Restore a private key"),
-                        field("Private key to restore", h("textarea", {rows: 2, value: dkText, onChange: e => { setDkText(e.target.value); setConfirmRestore(false); }})),
-                        confirmRestore && p("This replaces your current identity. Keep a backup of the old key."),
-                        button(confirmRestore ? "Confirm replacement" : "Restore key", () => { if (!confirmRestore) { setConfirmRestore(true); return; } run(async () => {
-                            const privateKey = PQC.createPrivateKey(dkText), publicKey = PQC.createPublicKey(privateKey);
-                            const test = await PQC.encapsulate(publicKey), recovered = await PQC.decapsulate(privateKey, test.ciphertext);
-                            try { if (!recovered.equals(test.sharedKey)) throw new Error("This key did not pass its local check."); }
-                            finally { recovered.fill(0); test.sharedKey.fill(0); test.m.fill(0); }
-                            if (!alive.current || !plugin.running) return;
-                            const scheme = privateKey.asymmetricKeyType;
-                            config.saveKeySet(scheme, {public_encaps: raw(publicKey), private_decaps: raw(privateKey)});
-                            plugin.session = {}; for (const pair of plugin.keyPairs.values()) pair.privateKey.bytes.fill(0); plugin.keyPairs.clear(); plugin.keyTasks.clear(); plugin.attachments?.clear();
-                            const restoredKeys = await plugin.generateKeys(scheme); setLevel(scheme); setOwnKeys(restoredKeys); onChanged(); plugin.scheduleMount(); setDkText(""); setConfirmRestore(false); setNotice("Key restored. Share its public key with your contacts.");
-                        }); }, {disabled: busy || !dkText.trim(), className: "qc-quiet"})),
-                    h("div", {className: "qc-reset-area"}, confirmReset ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset"},
+                            copyButton("sk", () => ownSignature.private_signature, {className: "qc-signature-copy", style: {visibility: signatureRevealed ? "visible" : "hidden"}, "aria-label": "Copy private signature key", disabled: !signatureRevealed || !ownSignature || busy}),
+                            button(signatureRevealed ? "Hide" : "Reveal", () => setSignatureRevealed(!signatureRevealed), {className: "qc-quiet qc-reveal", disabled: !ownSignature, "aria-label": signatureRevealed ? "Hide private signature key" : "Reveal private signature key", "aria-expanded": signatureRevealed}))),
+                        h("div", {className: "qc-private-key", "data-revealed": signatureRevealed, onClick: () => ownSignature && setSignatureRevealed(true)},
+                            h("textarea", {"aria-label": "Private signature key", "aria-hidden": !signatureRevealed, tabIndex: signatureRevealed ? 0 : -1, readOnly: true, rows: 3, value: ownSignature?.private_signature || "", onCopy: e => { if (!signatureRevealed) e.preventDefault(); }})))),
+                    h("details", {className: "qc-keygen"},
+                        h("summary", null, h(Icon, {name: "chevron"}), "How KeyGen makes these keys"),
+                        h("section", null, h("h3", null, `${keyParams.label} · Encapsulation and decapsulation`),
+                            h("small", null, `NIST category ${keyParams.category}`),
+                            h("ol", null,
+                                h("li", null, p("Draw d and z. The browser’s secure random generator supplies 32 bytes for each. d builds the key pair. z stays in the private key for decapsulation fallback.")),
+                                h("li", null, p("Append the matrix dimension k to d and hash the result. Split the 64-byte output into two 32-byte seeds, ρ and σ."),
+                                    formula(`(ρ, σ) = SHA3-512(d ∥ Byte(${keyParams.k}))`),
+                                    p(`Byte(${keyParams.k}) is one byte, 0x0${keyParams.k}. The symbol ∥ means append.`)),
+                                h("li", null, p("Build A from ρ. Sample the secret vector s and noise vector e from σ. Compute t = As + e. The public key packs t̂, the NTT form of t, followed by ρ. The private key keeps the secret needed to recover K.")))),
+                        h("section", null, h("h3", null, `${sigParams.label} · Signing and verification`),
+                            h("small", null, `NIST category ${sigParams.category}`),
+                            h("ol", null,
+                                h("li", null, p("Draw a fresh 32-byte random seed ξ (xi). Append the row and column counts k and ℓ as one byte each, then expand with SHAKE256."),
+                                    formula(`(ρ, ρ′, K) = SHAKE256(ξ ∥ Byte(${sigParams.k}) ∥ Byte(${sigParams.l}), 128 bytes)`)),
+                                h("li", null, p("Build A from ρ and sample the small secret vectors s₁ and s₂ from ρ′. Compute t and split each coefficient into a high part t₁ and a low part t₀."),
+                                    formula("t = As₁ + s₂ = t₁ · 2ᵈ + t₀"), p("Here d = 13 is the number of low bits.")),
+                                h("li", null, p("Share ρ and t₁ as the verification key. The private signing key keeps s₁, s₂ and t₀, along with ρ, a secret seed K for signing, and the public key hash tr."))))),
+                    h("div", {className: "qc-reset-area qc-key-footer"}, confirmReset ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset"},
                         h("strong", null, "Reset keys and clear config?"), p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
                         h("div", {className: "qc-row"}, button("Cancel", () => setConfirmReset(false), {disabled: busy}), button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
-                        button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Clear config & reset key"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}))),
+                        button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Clear config & reset key"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}),
+                        !confirmReset && button("Apply", () => run(async () => {
+                            const keys = await plugin.applyKeyModes(level, signatureLevel);
+                            if (!alive.current) return;
+                            setOwnKeys(keys); setRevealed(false); setSignatureRevealed(false);
+                            if (signatureLevel !== ownSignature.scheme) onSignatureModeChanged();
+                            setNotice("Key modes applied.");
+                        }), {className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || (level === ownKeys.scheme && signatureLevel === ownSignature.scheme)}))),
                 (error || notice || busy) && h("div", {className: "qc-feedback"}, h("div", {role: "alert", className: "qc-error"}, error), h("div", {role: "status"}, busy ? "Working…" : notice))));
     };
 };

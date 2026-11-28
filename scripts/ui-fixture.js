@@ -51,8 +51,8 @@ const observer=new MutationObserver(records=>{for(const record of records)plugin
 function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId}={}) {
     url ||= `https://cdn.discordapp.com/attachments/${channel}/${id}/message.qcord?ex=fixture`;
     if (!authorId) {
-        try { const file=JSON.parse(wire), own=data.key_sets["ml-kem-768"].public_signature;
-            authorId = !DSA.blank(file.signature_sigma) && PQC.verify(DSA.encodeSignature(file.signature_sigma,"ml-kem-768"),packet.signaturePayload(file),own,"ml-kem-768") ? "1" : "2";
+        try { const file=JSON.parse(wire), scheme=DSA.schemeOf(file.signature_sigma), own=data.dsa_set[scheme]?.public_signature;
+            authorId = own && PQC.verify(DSA.encodeSignature(file.signature_sigma,scheme),packet.signaturePayload(file),own,scheme) ? "1" : "2";
         } catch { authorId="2"; }
     }
     messageAuthors.set(id,authorId);
@@ -70,17 +70,17 @@ function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId
     return url;
 }
 const contact=await PQC.generateKeyPair("ml-kem-768");
-const contactSignature = await PQC.generateSignatureKeys("ml-kem-768");
+const contactSignature = await PQC.generateSignatureKeys("ml-dsa-65");
 for(const [id,user] of [["100","2"],["200","3"]])plugin.saveRecipients(id,[{user_id:user,public_encaps:Buffer.from(contact.publicKey.bytes).toString("base64"),public_signature:Buffer.from(contactSignature.publicKey).toString("base64")}]);
 window.qcordTest={plugin,state,actions,data,addAttachment,releaseDownload:url=>downloads.get(url)?.release?.(),incomingWire:async text=>{
     const keys=await plugin.generateKeys();
     const result=await PQC.encapsulate(keys.publicKey);
-    try {const file=packet.fromCiphertext(result.ciphertext);file.encrypted_message=message.seal(text,result.sharedKey,file);file.signature_sigma=DSA.decodeSignature(PQC.sign(packet.signaturePayload(file),Buffer.from(contactSignature.privateKey).toString("base64"),"ml-kem-768"),"ml-kem-768");return packet.stringify(file);}
+    try {const file=packet.fromCiphertext(result.ciphertext,keys.scheme);file.encrypted_message=message.seal(text,result.sharedKey,file);file.signature_sigma=DSA.decodeSignature(PQC.sign(packet.signaturePayload(file),Buffer.from(contactSignature.privateKey).toString("base64"),"ml-dsa-65"),"ml-dsa-65");return packet.stringify(file);}
     finally {result.sharedKey.fill(0);result.m.fill(0);}
 },useRecipientIdentity:()=>{
     plugin.attachments.clear();
-    data.key_sets["ml-kem-768"].public_encaps=Buffer.from(contact.publicKey.bytes).toString("base64");
-    data.key_sets["ml-kem-768"].private_decaps=Buffer.from(contact.privateKey.bytes).toString("base64");
+    data.kem_set["ml-kem-768"].public_encaps=Buffer.from(contact.publicKey.bytes).toString("base64");
+    data.kem_set["ml-kem-768"].private_decaps=Buffer.from(contact.privateKey.bytes).toString("base64");
     data.recipients=[];plugin.keyPairs.clear();plugin.keyTasks.clear();plugin.session={};
 }};
 installFilePreview(plugin, data);

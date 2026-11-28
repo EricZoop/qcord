@@ -2,7 +2,7 @@
 
 const {ml_kem512, ml_kem768, ml_kem1024} = require("@noble/post-quantum/ml-kem.js");
 const {ml_dsa44, ml_dsa65, ml_dsa87} = require("@noble/post-quantum/ml-dsa.js");
-const signatures = {"ml-kem-512": ml_dsa44, "ml-kem-768": ml_dsa65, "ml-kem-1024": ml_dsa87};
+const signatures = {"ml-dsa-44": ml_dsa44, "ml-dsa-65": ml_dsa65, "ml-dsa-87": ml_dsa87};
 const {equalBytes} = require("@noble/post-quantum/utils.js");
 const {pack, unpack, readKeyData} = require("./der");
 
@@ -16,6 +16,11 @@ const algorithms = {
 function algorithm(scheme) {
     if (!Object.hasOwn(algorithms, scheme)) throw new Error("Unsupported ML-KEM parameter set.");
     return algorithms[scheme];
+}
+
+function signatureAlgorithm(scheme) {
+    if (!Object.hasOwn(signatures, scheme)) throw new Error("Unsupported ML-DSA parameter set.");
+    return signatures[scheme];
 }
 
 function randomBytes(size) {
@@ -101,31 +106,34 @@ function requireKey(key, type) {
 
 const PQC = {
     generateSignatureKeys: scheme => run(() => {
-        algorithm(scheme);
+        const impl = signatureAlgorithm(scheme);
         const seed = randomBytes(32);
-        try { const pair = signatures[scheme].keygen(seed); return {publicKey: pair.publicKey, privateKey: pair.secretKey}; }
+        try { const pair = impl.keygen(seed); return {publicKey: pair.publicKey, privateKey: pair.secretKey}; }
         finally { seed.fill(0); }
     }),
-    validateSignatureKey: (text, scheme) => {
+    readSignatureKey: text => {
         const bytes = readKeyData(text);
-        if (bytes.length !== signatures[scheme].lengths.publicKey) throw new Error("Signature key length does not match the recipient's security level.");
-        return Buffer.from(bytes).toString("base64");
+        const scheme = Object.keys(signatures).find(name => signatures[name].lengths.publicKey === bytes.length);
+        if (!scheme) throw new Error("Invalid ML-DSA public key length.");
+        return {scheme, encoded: bytes.toString("base64")};
     },
     sign: (payload, privateText, scheme) => {
-        algorithm(scheme);
+        const impl = signatureAlgorithm(scheme);
         const secret = readKeyData(privateText), entropy = randomBytes(32);
-        try { return signatures[scheme].sign(Uint8Array.from(payload), secret, {extraEntropy: entropy}); }
+        try { return impl.sign(Uint8Array.from(payload), secret, {extraEntropy: entropy}); }
         finally { secret.fill(0); entropy.fill(0); }
     },
     verify: (signature, payload, publicText, scheme) => {
-        algorithm(scheme);
-        const key = readKeyData(PQC.validateSignatureKey(publicText, scheme));
-        try { return signatures[scheme].verify(Uint8Array.from(signature), Uint8Array.from(payload), Uint8Array.from(key)); }
+        const impl = signatureAlgorithm(scheme);
+        try {
+            const key = readKeyData(publicText);
+            return key.length === impl.lengths.publicKey && impl.verify(Uint8Array.from(signature), Uint8Array.from(payload), Uint8Array.from(key));
+        }
         catch { return false; }
     },
     signaturePublicKey: (privateText, scheme) => {
         const secret = readKeyData(privateText);
-        try { return Buffer.from(signatures[scheme].getPublicKey(secret)).toString("base64"); }
+        try { return Buffer.from(signatureAlgorithm(scheme).getPublicKey(secret)).toString("base64"); }
         finally { secret.fill(0); }
     },
     backend: "bundled @noble/post-quantum 0.7.1",
