@@ -1,0 +1,33 @@
+{
+  "source": "PQShield NIST Signatures Zoo, Thom Wiggers / PQShield",
+  "run": "2026-11-12-c8i.4xlarge",
+  "environment": "AWS EC2 c8i.4xlarge · Intel Xeon 6975P-C · Ubuntu 26.04.1 LTS",
+  "license": "CC BY 4.0 for benchmark data",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "sources": {
+    "ML-DSA": "https://pqshield.github.io/nist-sigs-zoo/schemes/ml-dsa/",
+    "ML-KEM": "https://pqshield.github.io/nist-sigs-zoo/schemes/ml-kem/"
+  },
+  "data_files": {
+    "ML-DSA YAML": "https://github.com/PQShield/nist-sigs-zoo/blob/main/data/schemes/ML-DSA.yaml",
+    "ML-KEM YAML": "https://github.com/PQShield/nist-sigs-zoo/blob/main/data/kems/ML-KEM.yaml",
+    "Signature benchmark harness": "https://github.com/PQShield/nist-sigs-zoo/blob/main/bench/harness.h"
+  },
+  "timings_us": {
+    "ml-dsa-44.sign": 50.2,
+    "ml-dsa-44.verify": 20.9,
+    "ml-dsa-65.sign": 73.3,
+    "ml-dsa-65.verify": 33.5,
+    "ml-dsa-87.sign": 93.1,
+    "ml-dsa-87.verify": 52.0,
+    "ml-kem-512.keygen": 6.2,
+    "ml-kem-512.encapsulate": 6.9,
+    "ml-kem-512.decapsulate": 8.2,
+    "ml-kem-768.keygen": 9.3,
+    "ml-kem-768.encapsulate": 10.0,
+    "ml-kem-768.decapsulate": 12.0,
+    "ml-kem-1024.keygen": 12.9,
+    "ml-kem-1024.encapsulate": 13.9,
+    "ml-kem-1024.decapsulate": 16.6
+  }
+}

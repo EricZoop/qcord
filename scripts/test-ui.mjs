@@ -130,7 +130,9 @@ try {
     const publicSignature = await page.evaluate(() => window.qcordTest.data.dsa_set['ml-dsa-65'].public_signature);
     await contactEditor.getByLabel("Recipient public key").fill(JSON.stringify({public_encaps: contactPublic, public_signature: publicSignature}));
     assert.equal(await contactEditor.getByLabel('Public signature key', {exact: true}).inputValue(), publicSignature);
-    await contactEditor.getByRole("button",{name:"Save key",exact:true}).click();
+    const saveContact = contactEditor.getByRole("button", {name: "Save", exact: true});
+    assert.deepEqual(await saveContact.locator("svg path").evaluateAll(paths => paths.map(path => path.getAttribute("d"))), icons.outlined.save);
+    await saveContact.click();
     await contactEditor.getByRole("button",{name:"Saved",exact:true}).waitFor();
     assert.equal(await contactEditor.getByRole("textbox").count(),2,"Saving does not add a second key field");
     await page.screenshot({path:".tools/ui/11-contact-editor.png"});
@@ -387,17 +389,23 @@ try {
     await publicCopyPath.and(keysPanel.locator(`path[d="${icons.filled.copy.path}"]`)).waitFor({timeout: 2000});
     const cycleKem = keysPanel.getByRole('button', {name: 'Cycle KEM security level', exact: true});
     const cycleDsa = keysPanel.getByRole('button', {name: 'Cycle signature security level', exact: true});
-    const apply = keysPanel.getByRole('button', {name: 'Apply', exact: true});
+    const saveModes = keysPanel.getByRole('button', {name: 'Save', exact: true});
+    assert.deepEqual(await saveModes.locator("svg path").evaluateAll(paths => paths.map(path => path.getAttribute("d"))), icons.outlined.save);
     const activeModes = () => page.evaluate(() => [window.qcordTest.data.active_kem, window.qcordTest.data.active_dsa]);
     await cycleKem.click();
     assert.equal(await cycleKem.textContent(), 'ML-KEM-1024');
     assert.equal(await cycleDsa.textContent(), 'ML-DSA-65');
     await cycleDsa.click(); await cycleDsa.click();
     assert.equal(await cycleDsa.textContent(), 'ML-DSA-44');
-    assert.equal(await keysPanel.getByLabel('Public encapsulation key', {exact:true}).inputValue(), beforeReset);
+    await page.waitForFunction(() => {
+        const read = label => document.querySelector(`.qc-my-keys textarea[aria-label="${label}"]`).value;
+        return read("Public encapsulation key").length === 2092 && read("Private decapsulation key").length === 4224 &&
+            read("Public signature key").length === 1752 && read("Private signature key").length === 3416;
+    });
+    assert.equal(await keysPanel.locator(".qc-key-toolbar .qc-muted").count(), 0);
     assert.deepEqual(await activeModes(), ['ml-kem-768', 'ml-dsa-65']);
-    await apply.click();
-    await keysPanel.getByText('Key modes applied.', {exact: true}).waitFor();
+    await saveModes.click();
+    await keysPanel.getByText('Key modes saved.', {exact: true}).waitFor();
     assert.deepEqual(await activeModes(), ['ml-kem-1024', 'ml-dsa-44']);
     assert.equal(Buffer.from(await keysPanel.getByLabel('Public encapsulation key', {exact:true}).inputValue(), 'base64').length, 1568);
     assert.equal(Buffer.from(await keysPanel.getByLabel('Public signature key', {exact:true}).inputValue(), 'base64').length, 1312);
@@ -410,9 +418,9 @@ try {
     assert.equal(await cycleKem.textContent(), 'ML-KEM-1024');
     assert.equal(await cycleDsa.textContent(), 'ML-DSA-44');
     await cycleKem.click(); await cycleKem.click(); await cycleDsa.click();
-    await apply.click();
-    await keysPanel.getByText('Key modes applied.', {exact: true}).waitFor();
-    assert.equal(await keysPanel.getByLabel('Public encapsulation key', {exact:true}).inputValue(), beforeReset, 'Applying the original mode reuses its key');
+    await saveModes.click();
+    await keysPanel.getByText('Key modes saved.', {exact: true}).waitFor();
+    assert.equal(await keysPanel.getByLabel('Public encapsulation key', {exact:true}).inputValue(), beforeReset, 'Saving the original mode reuses its key');
     await page.screenshot({path:".tools/ui/10-my-keys.png"});
     await keysPanel.getByRole("button",{name:"Clear config & reset key",exact:true}).click();
     const warning=keysPanel.getByRole("alertdialog",{name:"Confirm config reset",exact:true});await warning.waitFor();
@@ -437,7 +445,7 @@ try {
     assert.equal(await page.evaluate(() => window.qcordTest.state.staged.length), 1);
     await composer.getByRole("button",{name:"Choose recipient",exact:true}).click();
     await contacts.getByLabel("Recipient public key").fill(contactPublic);
-    await contacts.getByRole("button",{name:"Save key",exact:true}).click();
+    await contacts.getByRole("button",{name:"Save",exact:true}).click();
     await contacts.getByRole("button",{name:"Saved",exact:true}).waitFor();
     await contacts.getByRole("button",{name:"Go Back",exact:true}).click();
     await composer.getByRole("switch",{name:"Auto encrypt",exact:true}).click();await idle();

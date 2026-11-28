@@ -2,7 +2,7 @@
 
 A BetterDiscord course tool using **ML-KEM-512, ML-KEM-768, and ML-KEM-1024** (768 by default). Inspect the recipient's public key, derive K, construct `u, v`, then encrypt a message with K. Install the generated **qcord.plugin.js** in BetterDiscord's Plugins folder.
 
-**Your keys** has separate ML-KEM and ML-DSA selectors. Cycle each selector and choose **Apply** to use that pair of modes. Each key family has its own public and private keys. Each Copy control shows a checkmark for one second, and private keys have independent Reveal controls. The contact editor shows the detected mode beneath each public key field.
+**Your keys** has separate ML-KEM and ML-DSA selectors. Cycle either selector to preview its public and private keys, then choose **Save** to activate the selected modes. Each Copy control shows a checkmark for one second, and private keys have independent Reveal controls. The contact editor shows the detected mode beneath each public key field.
 
 Outgoing encryption uses the recipient’s saved ML-KEM key. Signing uses your applied **ML-DSA-44 / 65 / 87** key. **Auto verify** checks decrypted messages against the saved contact's signature key or your own key for sent messages. Discord's message author determines whose key is used. Missing keys and unsigned legacy files remain explicitly unverified.
 
@@ -123,3 +123,5 @@ Open the printed localhost URL, normally `http://127.0.0.1:4173`. Stop it with C
 The preview includes **Verified message** and **Failed signature** buttons at the bottom right. They create real local signed examples, enable Auto verify for the demonstration, and close the composer so the message is visible. Click its check/error control to inspect the lecture-based walkthrough. No Discord account is involved.
 
 Run `npm run test:signatures:ui` for the signature-specific browser checks, in addition to `npm test` and `npm run test:ui`.
+
+Run `py run_benchmark.py` for the HTML comparison of local Qcord timings with PQShield’s published Signatures Zoo timings. See the [benchmark guide](benchmark/README.md) for CSV export and optional diagnostics.

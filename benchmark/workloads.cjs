@@ -1,0 +1,93 @@
+"use strict";
+
+const {ml_kem512, ml_kem768, ml_kem1024} = require("@noble/post-quantum/ml-kem.js");
+const {ml_dsa44, ml_dsa65, ml_dsa87} = require("@noble/post-quantum/ml-dsa.js");
+const {equalBytes} = require("@noble/post-quantum/utils.js");
+const kemTrace = require("../src/mlkem");
+const dsaTrace = require("../src/mldsa");
+const {parameters} = require("../src/parameters");
+
+const kem = {"ml-kem-512": ml_kem512, "ml-kem-768": ml_kem768, "ml-kem-1024": ml_kem1024};
+const dsa = {"ml-dsa-44": ml_dsa44, "ml-dsa-65": ml_dsa65, "ml-dsa-87": ml_dsa87};
+const cases = Object.create(null);
+const fixture = (length, offset) => Uint8Array.from({length}, (_, i) => (i + offset) & 255);
+const check = (condition, message) => { if (!condition) throw new Error(message); };
+
+function register(scheme, operation, iterations, sizes, prepare) {
+    const id = `${scheme}.${operation}`;
+    cases[id] = {meta: {case: id, scheme, operation, iterations, ...sizes}, prepare};
+}
+
+for (const [scheme, impl] of Object.entries(kem)) {
+    const params = parameters(scheme);
+    const sizes = {nist_category: params.category, public_key_bytes: impl.lengths.publicKey, ciphertext_bytes: params.ciphertextBytes};
+    function inputs() {
+        const {publicKey, secretKey} = impl.keygen(fixture(impl.lengths.seed, 9));
+        const m = fixture(impl.lengths.msgRand, 23);
+        const {cipherText, sharedSecret} = impl.encapsulate(publicKey, m);
+        check(equalBytes(impl.decapsulate(cipherText, secretKey), sharedSecret), `${scheme} failed the setup round trip`);
+        return {publicKey, secretKey, m, cipherText, sharedSecret};
+    }
+    register(scheme, "keygen", 20, sizes, () => () => impl.keygen());
+    register(scheme, "encapsulate", 20, sizes, () => {
+        const {publicKey} = inputs();
+        return () => impl.encapsulate(publicKey);
+    });
+    register(scheme, "decapsulate", 20, sizes, () => {
+        const {secretKey, cipherText} = inputs();
+        return () => impl.decapsulate(cipherText, secretKey);
+    });
+    register(scheme, "encapsulation_trace", 5, sizes, () => {
+        const {publicKey, m, cipherText} = inputs();
+        return () => kemTrace.encapsulationTrace(publicKey, m, cipherText, scheme);
+    });
+}
+
+for (const [scheme, impl] of Object.entries(dsa)) {
+    const msg = fixture(1024, 19);
+    const signatureBytes = impl.lengths.signature;
+    const sizes = {nist_category: dsaTrace.parameters(scheme).category, public_key_bytes: impl.lengths.publicKey, signature_bytes: signatureBytes,
+        public_key_plus_signature_bytes: impl.lengths.publicKey + signatureBytes};
+    function inputs() {
+        const {publicKey, secretKey} = impl.keygen(fixture(impl.lengths.seed, 13));
+        const signature = impl.sign(msg, secretKey, {extraEntropy: false});
+        check(impl.verify(signature, msg, publicKey), `${scheme} failed the setup signature check`);
+        return {publicKey, secretKey, signature};
+    }
+    register(scheme, "keygen", 20, sizes, () => () => impl.keygen());
+    register(scheme, "sign", 20, sizes, () => {
+        const {secretKey} = inputs();
+        return () => impl.sign(msg, secretKey);
+    });
+    register(scheme, "verify", 20, sizes, () => {
+        const {publicKey, signature} = inputs();
+        return () => impl.verify(signature, msg, publicKey);
+    });
+    register(scheme, "verification_trace", 5, sizes, () => {
+        const {publicKey, signature} = inputs();
+        const sigma = dsaTrace.decodeSignature(signature, scheme);
+        const run = () => dsaTrace.verificationTrace(publicKey, msg, sigma, scheme);
+        const reconstructed = run();
+        check(reconstructed.computed === reconstructed.expected, `${scheme} failed the Qcord trace check`);
+        return run;
+    });
+}
+
+for (const [scheme, arithmetic] of [["ml-kem", kemTrace], ["ml-dsa", dsaTrace]]) {
+    function polynomials() {
+        const input = Array.from({length: 256}, (_, i) => (i * 917 + 11) % arithmetic.Q);
+        const transformed = arithmetic.ntt(input);
+        check(arithmetic.ntt(transformed, true).every((value, i) => value === input[i]), `${scheme} failed the NTT round trip`);
+        return {input, transformed};
+    }
+    register(scheme, "ntt", 100, {}, () => {
+        const {input} = polynomials();
+        return () => arithmetic.ntt(input);
+    });
+    register(scheme, "inverse_ntt", 100, {}, () => {
+        const {transformed} = polynomials();
+        return () => arithmetic.ntt(transformed, true);
+    });
+}
+
+module.exports = {cases};

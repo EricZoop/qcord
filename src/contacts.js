@@ -16,11 +16,15 @@ function keyMode(text, detect) {
 
 module.exports = function createContacts(R, ui) {
     const {h, button, field, p, formula, Icon, Avatar} = ui;
+    const saveLabel = (label = "Save") => h(R.Fragment, null, h(Icon, {name: "save"}), label);
     return function Contacts({plugin, channel, view = "contacts", onSelect, onChanged, onSignatureModeChanged, onClose}) {
         const [level, setLevel] = R.useState(() => config.load("active_kem"));
         const [signatureLevel, setSignatureLevel] = R.useState(() => config.load("active_dsa"));
-        const [[ownKeys, ownSignature], setOwnKeys] = R.useState([]);
-        const keyParams = parameters(ownKeys?.scheme || level), sigParams = DSA.parameters(ownSignature?.scheme || signatureLevel);
+        const [kemKeys, setKemKeys] = R.useState(null), [signatureKeys, setSignatureKeys] = R.useState(null);
+        const ownKeys = kemKeys?.scheme === level ? kemKeys : null;
+        const ownSignature = signatureKeys?.scheme === signatureLevel ? signatureKeys : null;
+        const keyParams = parameters(level), sigParams = DSA.parameters(signatureLevel);
+        const activeKem = config.load("active_kem"), activeDsa = config.load("active_dsa");
         const [signatureText, setSignatureText] = R.useState("");
         const tab = view, [query, setQuery] = R.useState("");
         const [rows, setRows] = R.useState(() => plugin.getSavedPartners()), [selected, setSelected] = R.useState(channel || plugin.currentChannel());
@@ -48,10 +52,20 @@ module.exports = function createContacts(R, ui) {
         R.useEffect(() => { setKeyText(row?.public_encaps || ""); setSignatureText(row?.public_signature || ""); setError(""); setNotice(""); }, [selected, row?.public_encaps, row?.public_signature]);
         R.useEffect(() => {
             if (tab !== "keys") return;
-            Promise.all([plugin.generateKeys(level), plugin.generateSignatureKeys(signatureLevel)])
-                .then(keys => { if (alive.current) setOwnKeys(keys); })
-                .catch(e => { if (alive.current) setError(e.message); });
-        }, []);
+            let current = true;
+            plugin.generateKeys(level)
+                .then(keys => { if (current) setKemKeys(keys); })
+                .catch(e => { if (current) setError(e.message); });
+            return () => { current = false; };
+        }, [level]);
+        R.useEffect(() => {
+            if (tab !== "keys") return;
+            let current = true;
+            plugin.generateSignatureKeys(signatureLevel)
+                .then(keys => { if (current) setSignatureKeys(keys); })
+                .catch(e => { if (current) setError(e.message); });
+            return () => { current = false; };
+        }, [signatureLevel]);
         const contactKem = R.useMemo(() => keyMode(keyText, text => parameters(PQC.createPublicKey(text).asymmetricKeyType).label), [keyText]);
         const contactDsa = R.useMemo(() => keyMode(signatureText, text => DSA.parameters(PQC.readSignatureKey(text).scheme).label), [signatureText]);
         async function run(task) {
@@ -98,7 +112,7 @@ module.exports = function createContacts(R, ui) {
                         }})), h("small", {id: "qc-contact-kem-mode", className: "qc-muted"}, contactKem)),
                         h("div", {className: "qc-key-field"}, field("Public signature key", h("textarea", {rows: 3, value: signatureText, disabled: busy, "aria-describedby": "qc-contact-dsa-mode", placeholder: "Paste their ML-DSA public signature key (optional)", onChange: e => setSignatureText(e.target.value)})),
                             h("small", {id: "qc-contact-dsa-mode", className: "qc-muted"}, contactDsa))),
-                        h("div", {className: "qc-row"}, button(row && keyText === row.public_encaps && signatureText === (row.public_signature || "") ? "Saved" : "Save key", () => run(async () => {
+                        h("div", {className: "qc-row"}, button(saveLabel(row && keyText === row.public_encaps && signatureText === (row.public_signature || "") ? "Saved" : "Save"), () => run(async () => {
                             const publicKey = PQC.createPublicKey(keyText);
                             plugin.saveRecipients(selected, [{user_id: selectedContact.userId, public_encaps: raw(publicKey), public_signature: signatureText}], publicKey.asymmetricKeyType);
                             setRows(plugin.getSavedPartners()); setKeyText(raw(publicKey)); onChanged(); setNotice("Recipient key saved.");
@@ -107,10 +121,12 @@ module.exports = function createContacts(R, ui) {
                         row && button("Clear", () => { plugin.removePartner(selected, row.key_algorithm); setRows(plugin.getSavedPartners()); setKeyText(""); onChanged(); }, {className: "qc-quiet", disabled: busy}))) : p("Open a one-to-one DM to save a recipient."))) :
                 h("section", {className: "qc-my-keys"},
                     h("div", {className: "qc-public-keys qc-key-toolbar"},
-                        h("div", {className: "qc-key-mode"}, button(parameters(level).label, () => setLevel(nextMode(kemSchemes, level)), {className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy}),
-                            ownKeys && level !== ownKeys.scheme && h("small", {className: "qc-muted"}, `Using ${keyParams.label}`)),
-                        h("div", {className: "qc-key-mode"}, button(DSA.parameters(signatureLevel).label, () => setSignatureLevel(nextMode(DSA.schemes, signatureLevel)), {className: "qc-action", "aria-label": "Cycle signature security level", title: "Cycle ML-DSA modes", disabled: busy}),
-                            ownSignature && signatureLevel !== ownSignature.scheme && h("small", {className: "qc-muted"}, `Using ${sigParams.label}`))),
+                        h("div", {className: "qc-key-mode"}, button(keyParams.label, () => {
+                            setRevealed(false); setError(""); setNotice(""); setLevel(current => nextMode(kemSchemes, current));
+                        }, {className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy})),
+                        h("div", {className: "qc-key-mode"}, button(sigParams.label, () => {
+                            setSignatureRevealed(false); setError(""); setNotice(""); setSignatureLevel(current => nextMode(DSA.schemes, current));
+                        }, {className: "qc-action", "aria-label": "Cycle signature security level", title: "Cycle ML-DSA modes", disabled: busy}))),
                     h("div", {className: "qc-public-keys"},
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Public encapsulation key"), copyButton("ek", () => raw(ownKeys.publicKey), {disabled: !ownKeys || busy})),
@@ -153,13 +169,12 @@ module.exports = function createContacts(R, ui) {
                         h("strong", null, "Reset keys and clear config?"), p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
                         h("div", {className: "qc-row"}, button("Cancel", () => setConfirmReset(false), {disabled: busy}), button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
                         button(h(R.Fragment, null, h(Icon, {name: "reset"}), "Clear config & reset key"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}),
-                        !confirmReset && button("Apply", () => run(async () => {
-                            const keys = await plugin.applyKeyModes(level, signatureLevel);
+                        !confirmReset && button(saveLabel(), () => run(async () => {
+                            await plugin.applyKeyModes(level, signatureLevel);
+                            if (signatureLevel !== activeDsa) onSignatureModeChanged();
                             if (!alive.current) return;
-                            setOwnKeys(keys); setRevealed(false); setSignatureRevealed(false);
-                            if (signatureLevel !== ownSignature.scheme) onSignatureModeChanged();
-                            setNotice("Key modes applied.");
-                        }), {className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || (level === ownKeys.scheme && signatureLevel === ownSignature.scheme)}))),
+                            setRevealed(false); setSignatureRevealed(false); setNotice("Key modes saved.");
+                        }), {className: "qc-primary", disabled: busy || !ownKeys || !ownSignature || (level === activeKem && signatureLevel === activeDsa)}))),
                 (error || notice || busy) && h("div", {className: "qc-feedback"}, h("div", {role: "alert", className: "qc-error"}, error), h("div", {role: "status"}, busy ? "Working…" : notice))));
     };
 };

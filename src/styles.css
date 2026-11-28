@@ -282,7 +282,7 @@
 .qc-my-keys > *, .qc-key-field { flex-shrink: 0; }
 .qc-my-keys button, .qc-contact-sidebar > button { align-self: flex-start; }
 .qc-key-footer { display: flex; justify-content: space-between; gap: 8px; }
-.qc-key-mode { display: flex; flex-direction: column; gap: 5px; }
+.qc-key-mode { display: flex; }
 .qc-key-toolbar button { flex: 0 0 auto; }
 .qc-equation, .qc-math, .qc-compression strong, .qc-noise-paths strong, .qc-variables dt { font-family: "Cambria Math", Cambria, "STIX Two Math", serif; color: #f1f3f5; }
 .qc-math { font-size: 15px; line-height: 1.4; }
