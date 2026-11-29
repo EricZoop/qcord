@@ -3,7 +3,7 @@
   "author": "Eric, Arsh, Yasser",
   "authorId": "215269534540496896",
   "version": "3.0.0",
-  "description": "Post-quantum encryption and signatures for Discord DMs, with interactive ML-KEM and ML-DSA walkthroughs.",
+  "description": "Encrypt Discord DMs with ML-KEM and create and verify ML-DSA digital signatures.",
   "invite": "GSdMfMBW5g",
   "source": "https://github.com/EricZoop/qcord"
 }
