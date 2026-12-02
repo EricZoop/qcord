@@ -3,7 +3,7 @@
 Bring Post-Quantum Cryptography to Discord with Qcord! A [BetterDiscord](https://betterdiscord.app/) extension  for encrypted one-to-one messages. Built on NIST post-quantum standards, Qcord uses ML-KEM to establish shared secrets, AES-256-GCM to encrypt message text, and ML-DSA to sign the encrypted envelope. Qcord makes ongoing chats seamless and saves contacts and key pairings locally.
 
 <p align="center">
-  <img src="demo/Qcord_Sequence.svg" alt="Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification" height="1200">
+  <img src="demo/Qcord_Sequence_H.svg" alt="Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification">
 </p>
 
 ## Setup
