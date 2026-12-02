@@ -3,6 +3,9 @@
 const {ml_kem512, ml_kem768, ml_kem1024} = require("@noble/post-quantum/ml-kem.js");
 const {ml_dsa44, ml_dsa65, ml_dsa87} = require("@noble/post-quantum/ml-dsa.js");
 const {equalBytes} = require("@noble/post-quantum/utils.js");
+const {gcm} = require("@noble/ciphers/aes.js");
+const {randomBytes} = require("../src/pqc");
+const {aad, fromCiphertext} = require("../src/packet");
 const kemTrace = require("../src/mlkem");
 const dsaTrace = require("../src/mldsa");
 const {parameters} = require("../src/parameters");
@@ -72,6 +75,27 @@ for (const [scheme, impl] of Object.entries(dsa)) {
         return run;
     });
 }
+
+const aesSizes = {message_bytes: 1024, nonce_bytes: 12, tag_bytes: 16};
+function aesInputs() {
+    const plaintext = fixture(aesSizes.message_bytes, 19);
+    const key = randomBytes(32);
+    const associatedData = aad(fromCiphertext(fixture(parameters().ciphertextBytes, 23)));
+    return {plaintext, key, associatedData};
+}
+
+register("aes-256-gcm", "encrypt", 200, aesSizes, () => {
+    const {plaintext, key, associatedData} = aesInputs();
+    return () => gcm(key, randomBytes(aesSizes.nonce_bytes), associatedData).encrypt(plaintext);
+});
+register("aes-256-gcm", "decrypt", 200, aesSizes, () => {
+    const {plaintext, key, associatedData} = aesInputs();
+    const nonce = randomBytes(aesSizes.nonce_bytes);
+    const sealed = gcm(key, nonce, associatedData).encrypt(plaintext);
+    const decrypt = () => gcm(key, nonce, associatedData).decrypt(sealed);
+    check(equalBytes(decrypt(), plaintext), "AES-256-GCM failed the setup round trip");
+    return decrypt;
+});
 
 for (const [scheme, arithmetic] of [["ml-kem", kemTrace], ["ml-dsa", dsaTrace]]) {
     function polynomials() {

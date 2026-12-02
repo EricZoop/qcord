@@ -41,6 +41,7 @@ def parse_args():
     parser.add_argument("--pmu", action="store_true", help="Collect optional hardware events when available")
     parser.add_argument("--diagnostics", action="store_true", help="Write a separate CPU and process-memory CSV")
     parser.add_argument("--browser-memory", metavar="CASE", action="append", default=[], help="Add MDN browser memory samples for an exact case, repeatable")
+    parser.add_argument("--browser-timing", action="store_true", help="Compare selected AES-GCM cases in Chromium")
     parser.add_argument("--output", type=Path, default=BENCHMARK / "results.html", help="Report destination (.html or .csv)")
     return parser.parse_args()
 
@@ -151,13 +152,20 @@ def run_node(node, case, samples, iterations, warmup, diagnostics, pmu_requested
             reader.join()
 
 
-def run_browser(node, case, iterations):
+def browser_report(node, case, iterations, samples, warmup=None):
+    command = [node, str(BENCHMARK / "browser.mjs"), case, str(iterations), str(samples)]
+    if warmup is not None:
+        command.append(str(warmup))
     try:
-        process = subprocess.run([node, str(BENCHMARK / "browser.mjs"), case, str(iterations), "3"], cwd=ROOT,
+        process = subprocess.run(command, cwd=ROOT,
                                  capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
-        report = json.loads(process.stdout.splitlines()[-1])
+        return json.loads(process.stdout.splitlines()[-1])
     except (subprocess.SubprocessError, IndexError, ValueError) as error:
-        return {"status": "unavailable", "notes": str(error)}
+        return {"status": "unavailable", "note": str(error)}
+
+
+def run_browser(node, case, iterations):
+    report = browser_report(node, case, iterations, 3)
     result = {"status": report["status"], "notes": report.get("note"), "browser_version": report.get("browser_version")}
     if report["status"] == "ok":
         samples = report["samples"]
@@ -192,7 +200,8 @@ def main():
         print("\n".join(cases))
         return 0
     selected = [item for case, item in cases.items() if
-                (any(fnmatch.fnmatchcase(case, pattern) for pattern in args.case) if args.case else item["operation"] in COMPARE)]
+                (any(fnmatch.fnmatchcase(case, pattern) for pattern in args.case)
+                 if args.case else item["operation"] in COMPARE or item["scheme"] == "aes-256-gcm")]
     if not selected or any(case not in cases for case in args.browser_memory):
         raise SystemExit("Unknown case selection. Use --list to see the available workloads.")
     destination = args.output.resolve()
@@ -244,6 +253,17 @@ def main():
         report = run_browser(node, case, args.batch_size or item["iterations"])
         diagnostics_rows.append({"case": case, **report})
         print(f"Browser memory {case}: {report['status']}. {report.get('notes') or ''}", flush=True)
+    if args.browser_timing:
+        for row in rows:
+            if row["scheme"] == "aes-256-gcm":
+                iterations = args.batch_size or row["iterations"]
+                report = browser_report(node, row["case"], iterations, args.samples, args.warmup or max(50, iterations))
+                if report["status"] == "ok":
+                    row["browser_ms"] = statistics.median(report["samples"])
+                    row["browser_version"] = report["browser_version"]
+                    print(f"{row['case']:36} Chromium {row['browser_ms']:8.4f} ms", flush=True)
+                else:
+                    row["browser_note"] = report.get("note") or "Browser timing unavailable"
     if destination.suffix.lower() == ".csv":
         write_csv(destination, rows, environment)
     else:

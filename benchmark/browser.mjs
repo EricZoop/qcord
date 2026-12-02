@@ -3,7 +3,7 @@ import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {launchBrowser} from "../scripts/browser.mjs";
 
-const [id, iterations, sampleCount] = process.argv.slice(2);
+const [id, iterations, sampleCount, warmup] = process.argv.slice(2);
 let server, browser;
 try {
     const bundle = await build({bundle: true, platform: "browser", write: false, stdin: {
@@ -25,7 +25,21 @@ try {
     browser = await launchBrowser({args: ["--enable-blink-features=ForceEagerMeasureMemory"]});
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}`);
-    const data = await page.evaluate(async ({id, iterations, sampleCount}) => {
+    const data = await page.evaluate(async ({id, iterations, sampleCount, warmup}) => {
+        if (warmup) {
+            const work = globalThis.workloads[id].prepare();
+            const batch = count => {
+                for (let i = 0; i < count; i++) globalThis.lastBenchmarkOutput = work();
+            };
+            batch(warmup);
+            const samples = [];
+            for (let i = 0; i < sampleCount; i++) {
+                const start = performance.now();
+                batch(iterations);
+                samples.push((performance.now() - start) / iterations);
+            }
+            return {status: "ok", samples};
+        }
         if (!isSecureContext || !crossOriginIsolated || !performance.measureUserAgentSpecificMemory) {
             return {status: "unavailable", note: "The browser did not expose the API in this context"};
         }
@@ -49,7 +63,7 @@ try {
             }
         } catch (error) { return {status: "unavailable", note: error.message}; }
         return {status: "ok", samples};
-    }, {id, iterations: Number(iterations), sampleCount: Number(sampleCount)});
+    }, {id, iterations: Number(iterations), sampleCount: Number(sampleCount), warmup: Number(warmup)});
     console.log(JSON.stringify({...data, browser_version: browser.version()}));
 } catch (error) {
     console.log(JSON.stringify({status: "unavailable", note: error.message}));

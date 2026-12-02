@@ -19,7 +19,8 @@ def display(value):
 
 def write_csv(destination, rows, environment):
     fields = ("case", "nist_category", "public_key_bytes", "signature_bytes", "public_key_plus_signature_bytes",
-              "ciphertext_bytes", "qcord_ms", "zoo_ms", "os", "arch", "cpu", "ram")
+              "ciphertext_bytes", "message_bytes", "nonce_bytes", "tag_bytes",
+              "qcord_ms", "browser_ms", "browser_version", "zoo_ms", "os", "arch", "cpu", "ram")
     with destination.open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
@@ -71,6 +72,46 @@ def ratio_table(grouped):
             f'<tr><th scope="col">Case</th>{headers}</tr></thead><tbody>{"".join(body)}</tbody></table></div></section>')
 
 
+def aes_table(rows):
+    if not rows:
+        return ""
+    entries = "".join(
+        f'<tr><th scope="row">{escape(row["operation"].capitalize())}</th>'
+        f'<td>{display(row["message_bytes"])}</td><td>{display(row["nonce_bytes"])}</td>'
+        f'<td>{display(row["tag_bytes"])}</td><td>{display(row.get("qcord_ms"))}</td>'
+        f'<td>{display(row.get("browser_ms"))}</td></tr>'
+        for row in rows
+    )
+    browser_times = [row["browser_ms"] for row in rows if "browser_ms" in row]
+    browser_version = next((row["browser_version"] for row in rows if "browser_version" in row), None)
+    browser_note = next((row["browser_note"] for row in rows if "browser_note" in row), None)
+    if browser_version:
+        context = f'Chromium {escape(browser_version)} ran the same warmed-up workload on this host. '
+        if max(browser_times) < 1:
+            context += ('The measured AES medians are under 1 ms per 1 KiB message, '
+                        'so AES is unlikely to be a bottleneck for interactive text on this machine. ')
+        context += 'These figures cover the cipher calls. Draft serialization, rendering, network time, and slower devices can affect perceived latency.'
+    else:
+        context = ('The Node timings show the cost of AES on this host. '
+                   'Use <code>--browser-timing</code> to measure the same workload in Chromium.')
+    if browser_note:
+        context += f' Browser measurement detail. {escape(browser_note)}'
+    return ('<section><h2>AES-256-GCM · Node.js and Chromium</h2><div class="table"><table><thead>'
+            '<tr><th scope="col">Operation</th><th scope="col">Message (bytes)</th>'
+            '<th scope="col">Nonce (bytes)</th><th scope="col">Tag (bytes)</th>'
+            '<th scope="col">Node.js (ms)</th><th scope="col">Chromium (ms)</th></tr></thead>'
+            f'<tbody>{entries}</tbody></table></div>'
+            '<p class="note">Noble AES-GCM with prebuilt ML-KEM-768 envelope metadata as associated data. '
+            'Encryption includes drawing a fresh nonce and generating the tag. Decryption includes tag verification. '
+            'Inputs are prepared in memory before timing.</p>'
+            f'<h3>Browser interpretation</h3><p class="note">{context}</p>'
+            '<p class="note">For external context, the Noble maintainers’ AES-GCM benchmark on Apple M4 '
+            'reports about 95 MiB/s in pure JavaScript and 5.67 GiB/s with Web Crypto for 1 MiB inputs. '
+            'Those figures describe bulk throughput on different hardware. The local tables measure latency '
+            'for individual chat-sized payloads with envelope metadata. '
+            '<a href="https://github.com/paulmillr/noble-ciphers/blob/2.4.0/README.md#speed">Noble Ciphers 2.4.0 benchmarks</a>.</p></section>')
+
+
 def write_html(destination, rows, environment, reference):
     category_and_key = [("nist_category", "NIST category"), ("public_key_bytes", "Public key (bytes)")]
     signature_rows = [row for row in rows if row["scheme"].startswith("ml-dsa-")]
@@ -82,12 +123,13 @@ def write_html(destination, rows, environment, reference):
     kem_cases = group_cases(kem_rows, KEMS)
     signatures = comparison_table(signature_cases, "ML-DSA · published comparison", SIGNATURES, signature_sizes)
     kems = comparison_table(kem_cases, "ML-KEM · published comparison", KEMS, kem_sizes)
+    aes = aes_table([row for row in rows if row["scheme"] == "aes-256-gcm"])
     ratios = ratio_table({**signature_cases, **kem_cases})
     zoo_note = ('<p class="note">Each ratio divides the Qcord time by the Zoo time for the same operation. '
                 'The Zoo’s signature harness times key generation, but its published ML-DSA dataset lists only signing and verification. '
                 'ML-DSA and ML-KEM have different key generation algorithms, so the ML-DSA baseline requires its own measurement.</p>'
                 if signatures or kems else "")
-    extra = [row for row in rows if row["operation"] not in COMPARE]
+    extra = [row for row in rows if row["operation"] not in COMPARE and row["scheme"] != "aes-256-gcm"]
     supplemental = ""
     if extra:
         entries = "".join(f'<tr><th scope="row">{escape(row["case"])}</th><td>{display(row.get("qcord_ms"))}</td>'
@@ -119,7 +161,7 @@ footer {{ margin-top: 30px; max-width: 80ch; font-size: .9rem; }} a {{ color: #0
 </style><main>
 <header><h1>Qcord performance comparison</h1><p><strong>Local</strong> · {host}</p><p>{backend}</p>
 <p><strong>Zoo</strong> · {zoo_host} · {escape(reference['run'])}</p></header>
-{signatures}{kems}{ratios}{zoo_note}{supplemental}{errors}
+{signatures}{kems}{aes}{ratios}{zoo_note}{supplemental}{errors}
 <footer><p>Times are median milliseconds per operation. Python starts the Node worker, which loads the code and warms up before timing.
 The timed calls operate on in-memory byte arrays, including a 1 KiB message for signatures. The timed workload performs no file or network I/O.
 The CPU performs the cryptographic computations and accesses data through its caches and RAM. Local RAM describes the host hardware.
