@@ -3,6 +3,7 @@
 const Encapsulation = require("./messaging");
 const config = require("./config");
 const getSettingsPanel = require("./settings");
+const createUI = require("./ui");
 const BUTTON_SVG = require("./button.svg");
 const PLUGIN_CSS = `@font-face { font-family: "Qcord Inter"; src: url("${require("./fonts/InterVariable.woff2")}") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }\n` + require("./styles.css");
 const AttachmentDecoder = require("./attachments");
@@ -30,8 +31,13 @@ function DecryptedMedia({name, bytes}) {
         return () => URL.revokeObjectURL(preview);
     }, [bytes, type]);
     if (!url) return null;
-    if (!type || failed) return h("div", {className: "qcord-media"},
-        h("a", {href: url, download: name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")}, name));
+    if (!type || failed) {
+        const {Icon} = createUI(BdApi.React);
+        return h("div", {className: "qcord-media qcord-media-file"}, h("span", null, name),
+            h("a", {className: "qcord-media-download", href: url, title: `Download ${name}`,
+                download: name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")},
+            h(Icon, {name: "download"}), "Download file"));
+    }
     if (type.startsWith("video/")) return h("div", {className: "qcord-media"},
         h("video", {src: url, controls: true, controlsList: "nodownload", playsInline: true, preload: "metadata",
             "aria-label": name, onError: () => setFailed(true)}));

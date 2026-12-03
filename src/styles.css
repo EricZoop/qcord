@@ -206,6 +206,10 @@
 .qcord-message a { color: var(--text-link, #a2c5ef); }
 .qcord-message pre { max-width: 100%; overflow-x: auto; }
 .qcord-media { display: grid; justify-items: start; gap: 6px; margin: 8px 0; }
+.qcord-media-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.qcord-media .qcord-media-download { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #ffffff26; border-radius: 6px; background: #101114; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.qcord-media .qcord-media-download:hover { background: #202227; }
+.qcord-media .qcord-media-download:focus-visible { outline: 2px solid #8bc8e7; outline-offset: 2px; }
 .qcord-media :is(img, video) { display: block; max-width: min(100%, 480px); max-height: min(50vh, 360px); border-radius: 0; object-fit: contain; }
 .qcord-media video { background: #000; }
 .qcord-image-trigger { max-width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; }

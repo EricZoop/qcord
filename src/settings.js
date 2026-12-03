@@ -4,6 +4,7 @@ const {PQC} = require("./pqc");
 const {sha3_256, sha3_512} = require("@noble/hashes/sha3.js");
 const {ACTIVE_SCHEME, MAX_PACKED_FILE_SIZE} = require("./constants");
 const {parameters} = require("./parameters");
+const {binarySize} = require("./packet");
 const DSA = require("./mldsa");
 const config = require("./config");
 const M = require("./mlkem");
@@ -20,8 +21,8 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
     const math = text => h("code", {className: "qc-code qc-math", role: "math"}, text);
     const Contacts = createContacts(R, ui);
     const split = (left, right, className = "") => h("div", {className: `qc-split ${className}`}, h("section", {className: "qc-explanation"}, left), h("section", {className: "qc-visual"}, right));
-    const jsonPreview = (wire, title, label) => h(R.Fragment, null,
-        h("div", {className: "qc-label-row"}, h("strong", null, title), h("small", {className: "qc-muted"}, `${Buffer.byteLength(wire).toLocaleString()} bytes`)),
+    const jsonPreview = (wire, title, label, sizeLabel) => h(R.Fragment, null,
+        h("div", {className: "qc-label-row"}, h("strong", null, title), h("small", {className: "qc-muted"}, sizeLabel)),
         h("pre", {className: "qc-json", tabIndex: 0, "aria-label": label}, wire));
 
     function OpenedMessage({result, onDismiss}) {
@@ -121,7 +122,6 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
         }
         async function addMedia(files) {
             const request = ticket.current;
-            if (files.some(file => !/^(image|video)\//.test(file.type))) throw new Error("Choose images or videos.");
             if (media.reduce((sum, file) => sum + file.bytes.length, 0) + files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
                 throw new Error("Choose media totaling less than 20 MB to leave room for the encrypted envelope.");
             const additions = await Promise.all(files.map(async file => ({name: file.name, bytes: new Uint8Array(await file.arrayBuffer())})));
@@ -211,7 +211,8 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             content = split(explanations[signaturePart],
             h(R.Fragment, null,
                 h(Tabs, {label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment preview"]], value: signaturePart, onChange: value => { setSignaturePart(value); setSignatureIndex(0); }}),
-                signaturePart === "file" ? jsonPreview(signedDraft.wire, "Signed draft", "Signed attachment preview") : h(R.Fragment, null,
+                signaturePart === "file" ? jsonPreview(signedDraft.wire, "Signed draft", "Signed attachment preview",
+                    `.qcord upload size · ${signedDraft.attachment.length.toLocaleString()} bytes`) : h(R.Fragment, null,
                 h(Values, {items: [["Message representative μ", hex(signing.mu)], ["Challenge seed c̃", hex(Buffer.from(sigma.c_tilde, "base64"))]]}),
                 signaturePart !== "c" && h("div", {className: "qc-row qc-verification-rows", "aria-label": "Signature polynomial"}, Array.from({length: signaturePart === "z" ? sp.l : sp.k}, (_, i) => button(`${signaturePart}[${i}]`, () => setSignatureIndex(i), {key: i, "aria-pressed": selected === i}))),
                 h(Polynomial, {values, name: signaturePart === "c" ? "c · sparse challenge" : `${signaturePart}[${selected}] · ${signaturePart === "z" ? "masked response" : "hint bits"}`, signed: signaturePart !== "h", modulus: signaturePart === "h" ? 2 : DSA.Q}),
@@ -221,11 +222,11 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             content = split(h(R.Fragment, null, h(Variables, {items: [["K", "32-byte shared secret"], ["nonce", "12 fresh random bytes"], ["tag", "16-byte authentication tag"]]}),
                 h("h3", null, "Write the encrypted message"),
                 field("Message", h("textarea", {className: "qc-message-input", rows: 5, maxLength: 64000, value: text, disabled: busy, placeholder: "Your message… Discord Markdown is supported.", onChange: e => editMessage(e.target.value)})),
-                h("section", {"aria-label": "Media attachments"},
-                    h("div", {className: "qc-row"}, h("strong", null, "Media attachments"),
-                        button("Add images or videos", () => mediaPicker.current.click(), {disabled: busy})),
-                    h("input", {ref: mediaPicker, hidden: true, type: "file", multiple: true, accept: "image/*,video/*",
-                        "aria-label": "Choose images or videos", onChange: e => {
+                h("section", {"aria-label": "File attachments"},
+                    h("div", {className: "qc-row"}, h("strong", null, "File attachments"),
+                        button("Add files", () => mediaPicker.current.click(), {disabled: busy})),
+                    h("input", {ref: mediaPicker, hidden: true, type: "file", multiple: true,
+                        "aria-label": "Choose files", onChange: e => {
                             const files = Array.from(e.target.files || []); e.target.value = "";
                             if (files.length) run(() => addMedia(files));
                         }}),
@@ -234,7 +235,8 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
                             {disabled: busy, "aria-label": `Remove ${file.name}`})))),
                 math("AES-256-GCM(K, nonce, payload) → ciphertext + tag"),
                 p("Text and selected media share one encrypted payload. Select Next to sign it.")),
-            jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON"));
+            jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON",
+                `Estimated .qcord size · ${binarySize(draft.packet, config.load("active_dsa")).toLocaleString()} bytes`));
         }
         if (stopped) return h("div", {className: "qc-panel"}, p("Qcord is stopped. Enable it and reopen the panel."));
         return h("div", {className: "qc-panel qc-composer"},

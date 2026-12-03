@@ -166,6 +166,7 @@ test("binary attachments round-trip media through Discord staging and both key p
     assert.equal(file.type, "application/octet-stream");
     const bytes = Buffer.from(await file.arrayBuffer());
     assert.equal(bytes.subarray(0, 4).toString(), "QCRD");
+    assert.equal(packet.binarySize(draft.packet, signatureScheme), bytes.length);
     assert.ok(bytes.length < 1_110_000);
     const incoming = await receiver.openFile(bytes, "100");
     assert.equal(incoming.text, "");

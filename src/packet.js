@@ -5,6 +5,7 @@ const {encode, decode} = require("./mlkem");
 const DSA = require("./mldsa");
 const {MAX_DECODED_FILE_SIZE, MAX_PACKED_FILE_SIZE, QCORD_VERSION} = require("./constants");
 const magic = "QCRD";
+const headerBytes = magic.length + 3, gcmOverhead = 12 + 16;
 const kemModes = ["ml-kem-512", "ml-kem-768", "ml-kem-1024"];
 const signatureModes = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"];
 const usesNestedKem = version => version === QCORD_VERSION || version === 6;
@@ -60,6 +61,18 @@ function parse(text) {
     return {packet, ciphertext};
 }
 
+function signatureSize(mode) {
+    const p = DSA.parameters(mode);
+    return p.challengeBytes + p.l * (p.gamma1 === 2 ** 17 ? 576 : 640) + p.omega + p.k;
+}
+
+function binarySize(file, signatureMode) {
+    const encoded = file.encrypted_message.ciphertext_base64;
+    const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+    return headerBytes + parameters(schemeOf(file)).ciphertextBytes + signatureSize(signatureMode) +
+        gcmOverhead + encoded.length / 4 * 3 - padding;
+}
+
 function packBinary(file) {
     const ciphertext = toCiphertext(file);
     const signatureMode = DSA.schemeOf(file.signature_sigma);
@@ -78,17 +91,15 @@ function unpackBinary(bytes) {
     if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB.");
     const kemMode = kemModes[bytes[5]], signatureMode = signatureModes[bytes[6]];
     if (bytes[4] !== 1 || !kemMode || !signatureMode) throw new Error("Unsupported binary Qcord header.");
-    const signatureParams = DSA.parameters(signatureMode);
-    const kemEnd = 7 + parameters(kemMode).ciphertextBytes;
-    const signatureEnd = kemEnd + signatureParams.challengeBytes + signatureParams.l * (signatureParams.gamma1 === 2 ** 17 ? 576 : 640) +
-        signatureParams.omega + signatureParams.k;
-    if (bytes.length < signatureEnd + 28) throw new Error("Truncated binary Qcord file.");
-    const ciphertext = bytes.subarray(7, kemEnd);
+    const kemEnd = headerBytes + parameters(kemMode).ciphertextBytes;
+    const signatureEnd = kemEnd + signatureSize(signatureMode);
+    if (bytes.length < signatureEnd + gcmOverhead) throw new Error("Truncated binary Qcord file.");
+    const ciphertext = bytes.subarray(headerBytes, kemEnd);
     const file = fromCiphertext(ciphertext, kemMode);
     file.signature_sigma = DSA.decodeSignature(bytes.subarray(kemEnd, signatureEnd), signatureMode);
     file.encrypted_message = {nonce_base64: bytes.subarray(signatureEnd, signatureEnd + 12).toString("base64"),
-        authentication_tag_base64: bytes.subarray(signatureEnd + 12, signatureEnd + 28).toString("base64"),
-        ciphertext_base64: bytes.subarray(signatureEnd + 28).toString("base64")};
+        authentication_tag_base64: bytes.subarray(signatureEnd + 12, signatureEnd + gcmOverhead).toString("base64"),
+        ciphertext_base64: bytes.subarray(signatureEnd + gcmOverhead).toString("base64")};
     return {packet: file, ciphertext};
 }
 // Blank/missing signatures keep legacy files readable; populated components
@@ -128,4 +139,4 @@ function stringify(file) {
     const signature = sigma === undefined ? "" : `,\n  "signature_sigma": {\n    "c_tilde": ${JSON.stringify(sigma.c_tilde)},\n    "z": [${sigma.z.length ? "\n" + sigma.z.map(poly => "      [" + poly.join(", ") + "]").join(",\n") + "\n    " : ""}],\n    "h": [${sigma.h.length ? "\n" + sigma.h.map(indices => "      [" + indices.join(", ") + "]").join(",\n") + "\n    " : ""}]\n  }`;
     return `{\n  "qcord_version": ${file.qcord_version},\n${vectors},\n  "encrypted_message": ${sealed}${signature}\n}\n`;
 }
-module.exports = {signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, packBinary, decodeBase64, aad, stringify};
+module.exports = {signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, packBinary, binarySize, decodeBase64, aad, stringify};
