@@ -3,7 +3,7 @@
 const {parameters, PARAMETER_SETS} = require("./parameters");
 const {encode, decode} = require("./mlkem");
 const DSA = require("./mldsa");
-const {MAX_DECODED_FILE_SIZE, MAX_PACKED_FILE_SIZE, QCORD_VERSION} = require("./constants");
+const {MAX_DECODED_FILE_SIZE, QCORD_VERSION} = require("./constants");
 const magic = "QCRD";
 const headerBytes = magic.length + 3, gcmOverhead = 12 + 16;
 const kemModes = ["ml-kem-512", "ml-kem-768", "ml-kem-1024"];
@@ -81,14 +81,11 @@ function packBinary(file) {
     const header = Buffer.concat([Buffer.from(magic),
         Buffer.from([1, kemModes.indexOf(schemeOf(file)), signatureModes.indexOf(signatureMode)])]);
     const sealed = file.encrypted_message;
-    const bytes = Buffer.concat([header, ciphertext, signature, decodeBase64(sealed.nonce_base64, 12),
-        decodeBase64(sealed.authentication_tag_base64, 16), decodeBase64(sealed.ciphertext_base64, undefined, 4 * Math.ceil(MAX_PACKED_FILE_SIZE / 3))]);
-    if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB. Remove media or shorten the message.");
-    return bytes;
+    return Buffer.concat([header, ciphertext, signature, decodeBase64(sealed.nonce_base64, 12),
+        decodeBase64(sealed.authentication_tag_base64, 16), decodeBase64(sealed.ciphertext_base64, undefined, Infinity)]);
 }
 
 function unpackBinary(bytes) {
-    if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB.");
     const kemMode = kemModes[bytes[5]], signatureMode = signatureModes[bytes[6]];
     if (bytes[4] !== 1 || !kemMode || !signatureMode) throw new Error("Unsupported binary Qcord header.");
     const kemEnd = headerBytes + parameters(kemMode).ciphertextBytes;

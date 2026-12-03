@@ -5,7 +5,6 @@ const {sha3_256, sha3_512} = require("@noble/hashes/sha3.js");
 const {randomBytes} = require("./pqc");
 const {decodeBase64, aad} = require("./packet");
 const {PARAMETER_SETS} = require("./parameters");
-const {MAX_PACKED_FILE_SIZE} = require("./constants");
 const utf8 = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
 
 function keyFromM(m, ek) {
@@ -23,7 +22,6 @@ function seal(text, key, file, media = []) {
     header[0] = 255; // This byte cannot start a UTF-8 text-only message.
     if (manifest) header.writeUInt32BE(manifest.length, 1);
     const size = manifest ? header.length + manifest.length + media.reduce((sum, file) => sum + file.bytes.length, 0) : textBytes.length;
-    if (size > MAX_PACKED_FILE_SIZE) throw new Error("Message and media exceed 20 MB.");
     const input = manifest ? Buffer.concat([header, manifest, ...media.map(file => file.bytes)], size) : textBytes;
     const nonce = randomBytes(12);
     try {
@@ -35,7 +33,7 @@ function seal(text, key, file, media = []) {
 function openPayload(file, key) {
     const sealed = file.encrypted_message;
     const nonce = decodeBase64(sealed.nonce_base64, 12);
-    const ciphertext = Buffer.concat([decodeBase64(sealed.ciphertext_base64, undefined, 4 * Math.ceil(MAX_PACKED_FILE_SIZE / 3)),
+    const ciphertext = Buffer.concat([decodeBase64(sealed.ciphertext_base64, undefined, Infinity),
         decodeBase64(sealed.authentication_tag_base64, 16)]);
     let plaintext;
     try {

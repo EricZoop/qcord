@@ -159,7 +159,7 @@ test("exact reviewed file is staged after K is saved; changed contacts, wrong DM
 test("binary attachments round-trip media through Discord staging and both key paths", async () => {
     const {sender, receiver} = await pair(Qcord);
     const media = [{name: "demo.png", bytes: Uint8Array.of(137, 80, 78, 71, 0, 255)},
-        {name: "clip.mp4", bytes: new Uint8Array(1_100_000).fill(67)}];
+        {name: "clip.mp4", bytes: new Uint8Array(20_000_001).fill(67)}];
     const draft = await sender.prepareEncapsulation("100", scheme, "", {media});
     await sender.stageDraft(draft);
     const file = staged[0].files[0].file;
@@ -167,7 +167,7 @@ test("binary attachments round-trip media through Discord staging and both key p
     const bytes = Buffer.from(await file.arrayBuffer());
     assert.equal(bytes.subarray(0, 4).toString(), "QCRD");
     assert.equal(packet.binarySize(draft.packet, signatureScheme), bytes.length);
-    assert.ok(bytes.length < 1_110_000);
+    assert.ok(bytes.length > 20_000_000 && bytes.length < 20_010_000);
     const incoming = await receiver.openFile(bytes, "100");
     assert.equal(incoming.text, "");
     assert.deepEqual(incoming.media, media);

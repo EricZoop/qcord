@@ -199,6 +199,9 @@
 .qcord-file-hidden, .qcord-empty-content { display: none !important; }
 .qcord-inline-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 0; min-width: 0; }
 .qcord-decrypted { position: relative; width: fit-content; max-width: 100%; min-width: 0; padding: 9px 34px 9px 12px; border: 1px solid #65abd028; border-radius: 8px; background: #488faf10; }
+.qcord-decrypted:has(.qcord-media) { display: flex; align-items: center; gap: 8px; padding-right: 9px; }
+.qcord-decrypted:has(.qcord-media) > .qcord-message { min-width: 0; }
+.qcord-decrypted:has(.qcord-media) > .qcord-download { position: static; flex: none; }
 .qcord-message { --text-normal: #fff; --text-primary: #fff; --header-primary: #fff; color: #fff !important; font-family: "Qcord Inter", Inter, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qcord-message > :first-child { margin-top: 0; }
 .qcord-message > :last-child { margin-bottom: 0; }
@@ -207,7 +210,9 @@
 .qcord-message pre { max-width: 100%; overflow-x: auto; }
 .qcord-media { display: grid; justify-items: start; gap: 6px; margin: 8px 0; }
 .qcord-media-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.qcord-media .qcord-media-download { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #ffffff26; border-radius: 6px; background: #101114; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.qcord-media .qcord-media-download { display: inline-flex; align-items: center; max-width: 100%; gap: 8px; padding: 6px 10px; border: 1px solid #ffffff26; border-radius: 6px; background: #101114; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.qcord-media-download svg { flex: none; }
+.qcord-media-download span { min-width: 0; overflow-wrap: anywhere; }
 .qcord-media .qcord-media-download:hover { background: #202227; }
 .qcord-media .qcord-media-download:focus-visible { outline: 2px solid #8bc8e7; outline-offset: 2px; }
 .qcord-media :is(img, video) { display: block; max-width: min(100%, 480px); max-height: min(50vh, 360px); border-radius: 0; object-fit: contain; }

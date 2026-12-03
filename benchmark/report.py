@@ -150,8 +150,8 @@ def size_table(rows):
             'The new binary upload adds seven bytes of framing and algorithm identifiers. '
             'When sending media, Qcord also encrypts a manifest containing the text, filenames, and lengths.</p>'
             '<p class="note">Discord lists a 20 MB attachment limit for non-Nitro accounts and checks the file before its own compression. '
-            'Qcord caps packed attachments at 20 MB and legacy JSON attachments at 1 MiB. '
-            'The 5 KiB examples fit comfortably under both limits. '
+            'Discord applies the sender’s upload limit to the packed attachment. Nitro accounts have higher limits. '
+            'Qcord keeps a separate 1 MiB parsing limit for legacy JSON files. '
             '<a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">Discord File Attachments FAQ</a>.</p></section>')
 
 

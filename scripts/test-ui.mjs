@@ -368,7 +368,7 @@ try {
     await add(autoWire,{id:"903",url:"https://example.com/attachments/100/903/message.qcord"});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>window.qcordTest.state.downloads.length),downloadsBefore,"Untrusted hosts are never fetched");
-    await add(autoWire,{id:"904",size:20_000_001});await settle("904");
+    await add(autoWire.padEnd(1_048_577, " "), {id:"904"});await settle("904");
     assert.equal(await page.locator("#chat-messages-100-904 .qcord-decrypted").count(),0);
     await page.evaluate(()=>{window.qcordTest.savedMarkdown=window.qcordTest.plugin.markdown;window.qcordTest.plugin.markdown=null;});
     await add(autoWire,{id:"907"});

@@ -9,7 +9,7 @@ const PLUGIN_CSS = `@font-face { font-family: "Qcord Inter"; src: url("${require
 const AttachmentDecoder = require("./attachments");
 const dismissOnBackdrop = require("./dialog");
 const {parameters} = require("./parameters");
-const {NAME, ACTIVE_SCHEME, BUTTON_SELECTOR, MAX_PACKED_FILE_SIZE} = require("./constants");
+const {NAME, ACTIVE_SCHEME, BUTTON_SELECTOR} = require("./constants");
 const channelDraft = 0;
 const composerSelector = '[class*="channelTextArea"]';
 const editorSelector = '[role="textbox"][contenteditable="true"]';
@@ -33,10 +33,10 @@ function DecryptedMedia({name, bytes}) {
     if (!url) return null;
     if (!type || failed) {
         const {Icon} = createUI(BdApi.React);
-        return h("div", {className: "qcord-media qcord-media-file"}, h("span", null, name),
+        return h("div", {className: "qcord-media qcord-media-file"},
             h("a", {className: "qcord-media-download", href: url, title: `Download ${name}`,
                 download: name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")},
-            h(Icon, {name: "download"}), "Download file"));
+            h(Icon, {name: "download"}), h("span", null, name)));
     }
     if (type.startsWith("video/")) return h("div", {className: "qcord-media"},
         h("video", {src: url, controls: true, controlsList: "nodownload", playsInline: true, preload: "metadata",
@@ -199,8 +199,6 @@ module.exports = class Qcord extends Encapsulation {
             if (raw.length && (typeof this.uploadManager?.remove !== "function" ||
                 raw.some((upload, index) => upload.id == null || typeof files[index]?.arrayBuffer !== "function")))
                 throw new Error("Qcord could not read or replace these attachments. Your draft was kept.");
-            if (files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
-                throw new Error("Choose files totaling less than 20 MB to leave room for encryption.");
             const media = await Promise.all(files.map(async file => ({name: file.name, bytes: new Uint8Array(await file.arrayBuffer())})));
             const stillAllowed = stagedFile => {
                 if (!this.running || !this.autoEncrypt || this.session !== session || this.outgoingEpoch !== epoch || !editorUnchanged()) return false;
@@ -242,11 +240,12 @@ module.exports = class Qcord extends Encapsulation {
         if (this.currentChannel() !== draft.channelId) throw new Error("Open the selected recipient's DM before attaching.");
         const file = new File([draft.attachment], `${draft.message_epoch}.qcord`, {type: "application/octet-stream"});
         this.encryptedUploads?.add(file);
-        await attachments.addFiles({channelId: draft.channelId, draftType: channelDraft, showLargeMessageDialog: false,
+        await attachments.addFiles({channelId: draft.channelId, draftType: channelDraft, showLargeMessageDialog: true,
             files: [{file, platform: 1, isThumbnail: false}]});
+        const staged = this.composerUploads(draft.channelId).find(upload => upload.item?.file === file);
+        if (this.uploadStore?.getUploads && !staged)
+            throw new Error("Discord did not stage the encrypted file. Check your upload limit and try again.");
         if (replace.length) {
-            const staged = this.composerUploads(draft.channelId).find(upload => upload.item?.file === file);
-            if (!staged) throw new Error("Qcord could not stage the encrypted file. Your original attachments were kept.");
             if (!stillAllowed(file) || this.currentChannel() !== draft.channelId) {
                 await this.uploadManager.remove(draft.channelId, staged.id, channelDraft);
                 throw new Error("The composer changed. Your original attachments were kept.");

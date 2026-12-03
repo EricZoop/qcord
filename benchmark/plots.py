@@ -81,7 +81,7 @@ def envelope_chart(path, sizes):
     ax.tick_params(axis="both", length=0, pad=6, colors="#243447")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncols=3, fontsize=9, frameon=False)
     limit_ax.set(xlim=(19_000_000, 21_000_000), xticks=[20_000_000], xticklabels=["20 MB"])
-    limit_ax.set_title("Discord limit", color="#7b3fac", fontsize=9)
+    limit_ax.set_title("Discord free limit", color="#7b3fac", fontsize=9)
     limit_ax.axvline(20_000_000, color="#7b3fac", linestyle=":", linewidth=2)
     limit_ax.tick_params(axis="both", length=0, labelleft=False)
     limit_ax.spines[["top", "right", "left", "bottom"]].set_visible(False)

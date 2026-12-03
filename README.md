@@ -77,7 +77,7 @@ Open `benchmark/results.html` for the generated report. Use `--browser-timing` f
 
 ## Attachment format
 
-New `.qcord` uploads use packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. In **4. Write message**, use **Add files** to encrypt attachments together with the text. The draft estimates the packed upload size. After decryption, click an inline image to enlarge it, use the player for MP4 or WebM, or select **Download file** for files without a preview. The packed file can be up to 20 MB, including its headers and cryptographic overhead.
+Use packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. In **4. Write message**, use **Add files** to encrypt attachments together with the text. The draft estimates the packed upload size. After decryption, click an inline image to enlarge it, use the player for MP4 or WebM, or click the filename to download a file without a preview. Discord applies your account's upload limit to the packed file, including its cryptographic overhead. Nitro accounts can upload larger files.
 
 With **Auto encrypt** enabled, the first send in a one-to-one DM packs the composer text and staged files into an encrypted attachment for review. Press Send again to upload it.
 

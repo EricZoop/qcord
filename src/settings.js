@@ -2,7 +2,7 @@
 
 const {PQC} = require("./pqc");
 const {sha3_256, sha3_512} = require("@noble/hashes/sha3.js");
-const {ACTIVE_SCHEME, MAX_PACKED_FILE_SIZE} = require("./constants");
+const {ACTIVE_SCHEME} = require("./constants");
 const {parameters} = require("./parameters");
 const {binarySize} = require("./packet");
 const DSA = require("./mldsa");
@@ -122,8 +122,6 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
         }
         async function addMedia(files) {
             const request = ticket.current;
-            if (media.reduce((sum, file) => sum + file.bytes.length, 0) + files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
-                throw new Error("Choose media totaling less than 20 MB to leave room for the encrypted envelope.");
             const additions = await Promise.all(files.map(async file => ({name: file.name, bytes: new Uint8Array(await file.arrayBuffer())})));
             if (alive.current && request === ticket.current) editMessage(text, [...media, ...additions]);
         }
@@ -234,7 +232,7 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
                         button("Remove", () => editMessage(text, media.filter((_, i) => i !== index)),
                             {disabled: busy, "aria-label": `Remove ${file.name}`})))),
                 math("AES-256-GCM(K, nonce, payload) → ciphertext + tag"),
-                p("Text and selected media share one encrypted payload. Select Next to sign it.")),
+                p("Discord applies your account’s upload limit to the packed file. Nitro accounts can upload larger files.")),
             jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON",
                 `Estimated .qcord size · ${binarySize(draft.packet, config.load("active_dsa")).toLocaleString()} bytes`));
         }
@@ -255,7 +253,7 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
                 button(h(R.Fragment, null, h(Icon, {name: "upload"}), "Open .qcord file"), () => filePicker.current.click(), {className: "qc-quiet qc-open-file", title: "Decrypt a downloaded .qcord file on this device", disabled: busy}),
                 h("input", {ref: filePicker, hidden: true, type: "file", accept: ".qcord", "aria-label": "Open saved .qcord file", onChange: e => {
                     const file = e.target.files?.[0]; e.target.value = "";
-                    if (file) run(async () => { if (file.size > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file is too large."); const result = await plugin.openFile(await file.arrayBuffer(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null); if (alive.current) setOpened(result); });
+                    if (file) run(async () => { const result = await plugin.openFile(await file.arrayBuffer(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null); if (alive.current) setOpened(result); });
                 }}),
                 step < signatureStep ? button("Next", () => navigate(step + 1), {className: "qc-primary", disabled: busy || !row || (step === messageStep && !messageReady)}) : button(attached ? "Attached" : "Attach .qcord", () => run(async () => { await plugin.stageDraft(signedDraft); if (alive.current) { setAttached(true); setNotice("Ready in Discord. Press Send to share."); } }), {className: "qc-primary", disabled: busy || attached || !signedDraft})),
             opened && h(OpenedMessage, {result: opened, onDismiss: () => setOpened(null)}),

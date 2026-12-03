@@ -1,6 +1,6 @@
 "use strict";
 
-const {MAX_PACKED_FILE_SIZE, NAME} = require("./constants");
+const {NAME} = require("./constants");
 const {outlined} = require("./icons");
 const LOGO = require("./button.svg");
 
@@ -50,12 +50,10 @@ module.exports = class AttachmentDecoder {
         this.entries.set(card, entry); // Deduplicate repeated observer scans during download.
         const current = () => plugin.running && plugin.autoDecrypt !== false && !plugin.resetting && plugin.session === entry.session && this.entries.get(card) === entry && card.isConnected && link.isConnected && link.href === entry.url;
         try {
-            const response = await BdApi.Net.fetch(entry.url, {timeout: 10000, redirect: "error", maxRedirects: 0});
+            const response = await BdApi.Net.fetch(entry.url, {timeout: 120000, redirect: "error", maxRedirects: 0});
             if (!response.ok || !current()) return;
-            if (Number(response.headers.get("content-length")) > MAX_PACKED_FILE_SIZE) return;
-            // BdApi.Net buffers the response; check its actual size before parsing too.
             const wire = await response.arrayBuffer();
-            if (wire.byteLength > MAX_PACKED_FILE_SIZE || !current()) return;
+            if (!current()) return;
             const messageId = link.closest('[id^="chat-messages-"]')?.id?.match(/^chat-messages-\d+-(\d+)$/)?.[1];
             const authorId = BdApi.Webpack.getStore?.("MessageStore")?.getMessage?.(channelId, messageId)?.author?.id || null;
             const result = await plugin.openFile(wire, channelId, messageEpoch, {authorId, requireAuthor: true});
