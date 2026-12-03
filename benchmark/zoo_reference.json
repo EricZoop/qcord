@@ -13,6 +13,15 @@
     "ML-KEM YAML": "https://github.com/PQShield/nist-sigs-zoo/blob/main/data/kems/ML-KEM.yaml",
     "Signature benchmark harness": "https://github.com/PQShield/nist-sigs-zoo/blob/main/bench/harness.h"
   },
+  "mldsa_keygen_reference": {
+    "source": "Google BoringSSL · Intel Xeon Skylake-SP at 2.0 GHz",
+    "url": "https://boringssl.googlesource.com/boringssl/+/b6981118a3f91da409956ea191dd020ead45d6e2",
+    "timings_us": {
+      "ml-dsa-44.keygen": 71.2,
+      "ml-dsa-65.keygen": 120.7,
+      "ml-dsa-87.keygen": 176.7
+    }
+  },
   "timings_us": {
     "ml-dsa-44.sign": 50.2,
     "ml-dsa-44.verify": 20.9,

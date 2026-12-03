@@ -3,6 +3,10 @@ __pycache__/
 *.etl
 *.html
 *-timings.png
+*-pq-comparison.png
 *-ml-kem-*.png
 *-ml-dsa-*.png
 *-envelope-sizes.png
+*-post-quantum-timings.png
+*-aes-gcm-timings.png
+*-attachment-sizes.png

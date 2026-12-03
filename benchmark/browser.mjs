@@ -8,7 +8,7 @@ let server, browser;
 try {
     const bundle = await build({bundle: true, platform: "browser", write: false, stdin: {
         resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "js",
-        contents: 'globalThis.Buffer = require("buffer").Buffer; globalThis.workloads = require("./workloads.cjs").cases;'
+        contents: 'globalThis.Buffer = require("buffer").Buffer; globalThis.workloads = require("./workloads.cjs");'
     }});
     server = createServer((request, response) => {
         response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
@@ -27,9 +27,10 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     const data = await page.evaluate(async ({id, iterations, sampleCount, warmup}) => {
         if (warmup) {
-            const work = globalThis.workloads[id].prepare();
+            const work = globalThis.workloads.cases[id].prepare();
+            let last;
             const batch = count => {
-                for (let i = 0; i < count; i++) globalThis.lastBenchmarkOutput = work();
+                for (let i = 0; i < count; i++) last = work();
             };
             batch(warmup);
             const samples = [];
@@ -38,7 +39,25 @@ try {
                 batch(iterations);
                 samples.push((performance.now() - start) / iterations);
             }
-            return {status: "ok", samples};
+            globalThis.lastBenchmarkOutput = last;
+            const result = {status: "ok", samples};
+            if (id === "aes-256-gcm.decrypt") {
+                try {
+                    const decrypt = await globalThis.workloads.prepareWebCryptoDecryption();
+                    const nativeBatch = async count => {
+                        for (let i = 0; i < count; i++) last = await decrypt();
+                    };
+                    await nativeBatch(warmup);
+                    result.webcrypto_samples = [];
+                    for (let i = 0; i < sampleCount; i++) {
+                        const start = performance.now();
+                        await nativeBatch(iterations);
+                        result.webcrypto_samples.push((performance.now() - start) / iterations);
+                    }
+                    globalThis.lastBenchmarkOutput = last;
+                } catch (error) { result.webcrypto_note = error.message; }
+            }
+            return result;
         }
         if (!isSecureContext || !crossOriginIsolated || !performance.measureUserAgentSpecificMemory) {
             return {status: "unavailable", note: "The browser did not expose the API in this context"};
@@ -51,7 +70,7 @@ try {
                 return result.bytes;
             } finally { clearTimeout(timer); }
         };
-        const work = globalThis.workloads[id].prepare();
+        const work = globalThis.workloads.cases[id].prepare();
         for (let i = 0; i < iterations; i++) work();
         const samples = [];
         try {

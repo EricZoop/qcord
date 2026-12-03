@@ -20,13 +20,15 @@ python run_benchmark.py --browser-timing --plots
 
 The size table compares actual signed JSON with hypothetical packed Base64 JSON and a binary payload estimate, using 5 KiB of text for every parameter-set combination. CSV output writes the size table to a companion `*-envelope-sizes.csv` file.
 
-The timing PNGs plot key generation against encapsulation, decapsulation, signing, or verification on log–log axes. Colors identify parameter sets and marker shapes identify the timing source. A point requires both measurements from the same source, so the published ML-DSA results appear in the table only.
+The report includes three PNGs. `results-post-quantum-timings.png` compares ML-KEM and ML-DSA on a logarithmic time axis. ML-DSA key generation uses BoringSSL’s medians from 15 runs on an Intel Xeon Skylake-SP at 2.0 GHz. The other reference points use the Zoo. `results-aes-gcm-timings.png` compares encryption and decryption on a linear axis, with Chromium results when requested. `results-attachment-sizes.png` shows the packed binary payload. [BoringSSL benchmark results](https://boringssl.googlesource.com/boringssl/+/b6981118a3f91da409956ea191dd020ead45d6e2)
 
 - **ML-DSA** reports key generation, signing and verification in milliseconds, public-key and signature bytes, and their sum. **ML-KEM** reports key generation, encapsulation and decapsulation in milliseconds, plus public-key and ciphertext bytes. The Zoo’s ML-DSA table provides timings for signing and verification. [Signature Zoo](https://pqshield.github.io/nist-sigs-zoo/signatures/) · [KEM comparison](https://pqshield.github.io/nist-sigs-zoo/kems/)
 - **Qcord** times the noble JavaScript backend bundled in the plugin, on this machine in standalone Node. **Zoo** uses the published median for the same parameter set and operation. The numbers in [zoo_reference.json](zoo_reference.json) are a snapshot of the Zoo’s November 12, 2026 run. PQShield benchmarked native C with AVX2 on a Xeon 6975P-C under Ubuntu. NIST standardizes the algorithms. These timings are measurements from PQShield’s test host. [Zoo ML-DSA data](https://pqshield.github.io/nist-sigs-zoo/schemes/ml-dsa/) · [Zoo ML-KEM data](https://pqshield.github.io/nist-sigs-zoo/schemes/ml-kem/)
 - Signing and verification use a fixed 1 KiB message. A batch is several calls timed together. For example, `--batch-size 20` times 20 calls and divides elapsed time by 20. `--samples` sets the number of batches. The report uses the median per-call time after warmup. The timing starts at the cryptographic call and ends when it returns. Published wall-time ratios combine differences in hardware, runtime, and implementations. [NIST performance analysis](https://csrc.nist.gov/Projects/Post-Quantum-Cryptography/Post-Quantum-Cryptography-Standardization/Submission-Requirements/Algo-Specs-%28PQC%29)
 
 Python runs the benchmark harness and generates the report. Node runs the timed calls on byte arrays in memory after setup and warmup. The CPU does the work using its caches and RAM, and there is no file or network I/O in the timed workload.
+
+With `--browser-timing`, the AES chart also shows Chromium’s built-in Web Crypto decryption. The benchmark imports the key outside the timed loop and awaits each decrypt call, including the API’s asynchronous overhead.
 
 ## Optional diagnostics
 

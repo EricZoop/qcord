@@ -89,14 +89,29 @@ register("aes-256-gcm", "encrypt", 200, aesSizes, () => {
     const {plaintext, key, associatedData} = aesInputs();
     return () => gcm(key, randomBytes(aesSizes.nonce_bytes), associatedData).encrypt(plaintext);
 });
-register("aes-256-gcm", "decrypt", 200, aesSizes, () => {
+function aesDecryptionInputs() {
     const {plaintext, key, associatedData} = aesInputs();
     const nonce = randomBytes(aesSizes.nonce_bytes);
     const sealed = gcm(key, nonce, associatedData).encrypt(plaintext);
+    return {plaintext, key, associatedData, nonce, sealed};
+}
+
+register("aes-256-gcm", "decrypt", 200, aesSizes, () => {
+    const {plaintext, key, associatedData, nonce, sealed} = aesDecryptionInputs();
     const decrypt = () => gcm(key, nonce, associatedData).decrypt(sealed);
     check(equalBytes(decrypt(), plaintext), "AES-256-GCM failed the setup round trip");
     return decrypt;
 });
+
+async function prepareWebCryptoDecryption() {
+    const {plaintext, key, associatedData, nonce, sealed} = aesDecryptionInputs();
+    const subtle = globalThis.crypto.subtle;
+    const algorithm = {name: "AES-GCM", iv: nonce, additionalData: associatedData, tagLength: 128};
+    const importedKey = await subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+    const decrypt = () => subtle.decrypt(algorithm, importedKey, sealed);
+    check(equalBytes(new Uint8Array(await decrypt()), plaintext), "Web Crypto AES-GCM failed the setup round trip");
+    return decrypt;
+}
 
 for (const [scheme, arithmetic] of [["ml-kem", kemTrace], ["ml-dsa", dsaTrace]]) {
     function polynomials() {
@@ -141,4 +156,4 @@ function envelopeSizes() {
     return rows;
 }
 
-module.exports = {cases, envelopeSizes};
+module.exports = {cases, envelopeSizes, prepareWebCryptoDecryption};

@@ -228,6 +228,9 @@ def main():
             row = dict(item)
             if case in reference["timings_us"]:
                 row["zoo_ms"] = reference["timings_us"][case] / 1000
+            native_keygen = reference["mldsa_keygen_reference"]["timings_us"].get(case)
+            if native_keygen is not None:
+                row["boringssl_ms"] = native_keygen / 1000
             try:
                 measured = run_node(node, case, args.samples, iterations, warmup, diagnostics, args.pmu, wpr)
                 row["qcord_ms"] = measured["qcord_ms"]
@@ -263,6 +266,11 @@ def main():
                     row["browser_ms"] = statistics.median(report["samples"])
                     row["browser_version"] = report["browser_version"]
                     print(f"{row['case']:36} Chromium {row['browser_ms']:8.4f} ms", flush=True)
+                    if report.get("webcrypto_samples"):
+                        row["webcrypto_ms"] = statistics.median(report["webcrypto_samples"])
+                        print(f"{row['case']:36} Web Crypto {row['webcrypto_ms']:8.4f} ms", flush=True)
+                    elif report.get("webcrypto_note"):
+                        row["webcrypto_note"] = report["webcrypto_note"]
                 else:
                     row["browser_note"] = report.get("note") or "Browser timing unavailable"
     sizes = json.loads(subprocess.check_output([node, str(WORKER), "--envelope-sizes"], cwd=ROOT,

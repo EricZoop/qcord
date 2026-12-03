@@ -21,12 +21,12 @@ def display(value):
 def write_csv(destination, rows, environment):
     fields = ("case", "nist_category", "public_key_bytes", "signature_bytes", "public_key_plus_signature_bytes",
               "ciphertext_bytes", "message_bytes", "nonce_bytes", "tag_bytes",
-              "qcord_ms", "browser_ms", "browser_version", "zoo_ms", "os", "arch", "cpu", "ram")
+              "qcord_ms", "browser_ms", "webcrypto_ms", "browser_version", "zoo_ms", "boringssl_ms", "os", "arch", "cpu", "ram")
     with destination.open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            writer.writerow({**environment, **row, **{name: round(row[name], 6) for name in ("qcord_ms", "zoo_ms") if row.get(name) is not None}})
+            writer.writerow({**environment, **row, **{name: round(row[name], 6) for name in ("qcord_ms", "zoo_ms", "boringssl_ms") if row.get(name) is not None}})
 
 
 def group_cases(rows, operations):
@@ -80,7 +80,7 @@ def aes_table(rows):
         f'<tr><th scope="row">{escape(row["operation"].capitalize())}</th>'
         f'<td>{display(row["message_bytes"])}</td><td>{display(row["nonce_bytes"])}</td>'
         f'<td>{display(row["tag_bytes"])}</td><td>{display(row.get("qcord_ms"))}</td>'
-        f'<td>{display(row.get("browser_ms"))}</td></tr>'
+        f'<td>{display(row.get("browser_ms"))}</td><td>{display(row.get("webcrypto_ms"))}</td></tr>'
         for row in rows
     )
     browser_times = [row["browser_ms"] for row in rows if "browser_ms" in row]
@@ -97,14 +97,21 @@ def aes_table(rows):
                    'Use <code>--browser-timing</code> to measure the same workload in Chromium.')
     if browser_note:
         context += f' Browser measurement detail. {escape(browser_note)}'
+    webcrypto_note = next((row["webcrypto_note"] for row in rows if "webcrypto_note" in row), None)
+    if webcrypto_note:
+        context += f' Web Crypto measurement detail. {escape(webcrypto_note)}'
     return ('<section><h2>AES-256-GCM · Node.js and Chromium</h2><div class="table"><table><thead>'
             '<tr><th scope="col">Operation</th><th scope="col">Message (bytes)</th>'
             '<th scope="col">Nonce (bytes)</th><th scope="col">Tag (bytes)</th>'
-            '<th scope="col">Node.js (ms)</th><th scope="col">Chromium (ms)</th></tr></thead>'
+            '<th scope="col">Noble in Node.js (ms)</th><th scope="col">Noble in Chromium (ms)</th>'
+            '<th scope="col">Chromium Web Crypto (ms)</th></tr></thead>'
             f'<tbody>{entries}</tbody></table></div>'
             '<p class="note">Noble AES-GCM with prebuilt ML-KEM-768 envelope metadata as associated data. '
             'Encryption includes drawing a fresh nonce and generating the tag. Decryption includes tag verification. '
             'Inputs are prepared in memory before timing.</p>'
+            '<p class="note">The Web Crypto decryption baseline uses Chromium’s built-in AES-GCM with the same payload '
+            'and associated data. The AES key is imported before timing. Each timed call is awaited separately, '
+            'so the measurement includes asynchronous API overhead.</p>'
             f'<h3>Browser interpretation</h3><p class="note">{context}</p>'
             '<p class="note">For external context, the Noble maintainers’ AES-GCM benchmark on Apple M4 '
             'reports about 95 MiB/s in pure JavaScript and 5.67 GiB/s with Web Crypto for 1 MiB inputs. '
@@ -173,6 +180,11 @@ def write_html(destination, rows, environment, reference, sizes, plots):
                 'The Zoo’s signature harness times key generation, but its published ML-DSA dataset lists only signing and verification. '
                 'ML-DSA and ML-KEM have different key generation algorithms, so the ML-DSA baseline requires its own measurement.</p>'
                 if signatures or kems else "")
+    keygen_reference = reference["mldsa_keygen_reference"]
+    if any(row.get("boringssl_ms") is not None for row in signature_rows):
+        zoo_note += ('<p class="note">The combined chart uses published BoringSSL medians for ML-DSA key generation. '
+                     'The BoringSSL team reports the median of 15 runs on an Intel Xeon Skylake-SP at 2.0 GHz. '
+                     f'<a href="{escape(keygen_reference["url"], quote=True)}">BoringSSL benchmark results</a>.</p>')
     extra = [row for row in rows if row["operation"] not in COMPARE and row["scheme"] != "aes-256-gcm"]
     supplemental = ""
     if extra:
