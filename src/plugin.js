@@ -224,7 +224,8 @@ module.exports = class Qcord extends Encapsulation {
 
     openedContent(result, channelId) {
         const {createElement: h, Fragment} = BdApi.React;
-        return h(Fragment, null, this.messageContent(result.text, channelId),
+        const caption = result.text ? this.messageContent(result.text, channelId) : null;
+        return h(Fragment, null, caption && result.media?.length ? h("div", {className: "qcord-media-caption"}, caption) : caption,
             result.media?.map(({name, bytes}, index) => h(DecryptedMedia, {key: index, name, bytes})));
     }
 
