@@ -3,7 +3,10 @@
 const {parameters, PARAMETER_SETS} = require("./parameters");
 const {encode, decode} = require("./mlkem");
 const DSA = require("./mldsa");
-const {MAX_DECODED_FILE_SIZE, QCORD_VERSION} = require("./constants");
+const {MAX_DECODED_FILE_SIZE, MAX_PACKED_FILE_SIZE, QCORD_VERSION} = require("./constants");
+const magic = "QCRD";
+const kemModes = ["ml-kem-512", "ml-kem-768", "ml-kem-1024"];
+const signatureModes = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"];
 const usesNestedKem = version => version === QCORD_VERSION || version === 6;
 const coefficients = file => usesNestedKem(file?.qcord_version) ? file.kem : file;
 const schemeOf = file => Object.keys(PARAMETER_SETS).find(name => parameters(name).k === coefficients(file)?.u?.length);
@@ -29,14 +32,20 @@ function toCiphertext(file) {
     return Buffer.concat([...kem.u.map(p => Buffer.from(encode(p, du))), Buffer.from(encode(kem.v, dv))]);
 }
 
-function decodeBase64(value, size) {
-    if (typeof value !== "string" || value.length > MAX_DECODED_FILE_SIZE || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new Error("Invalid encrypted message field.");
+function decodeBase64(value, size, maxLength = MAX_DECODED_FILE_SIZE) {
+    if (typeof value !== "string" || value.length > maxLength || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new Error("Invalid encrypted message field.");
     const bytes = Buffer.from(value, "base64");
     if (bytes.toString("base64") !== value || (size !== undefined && bytes.length !== size)) throw new Error("Invalid encrypted message field length or Base64.");
     return bytes;
 }
 
 function parse(text) {
+    if (ArrayBuffer.isView(text) || Object.prototype.toString.call(text) === "[object ArrayBuffer]") {
+        const bytes = Buffer.from(ArrayBuffer.isView(text) ? new Uint8Array(text.buffer, text.byteOffset, text.byteLength) : text);
+        if (bytes.toString("latin1", 0, magic.length) === magic) return unpackBinary(bytes);
+        if (bytes.length > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large.");
+        text = new TextDecoder("utf-8", {fatal: true}).decode(bytes);
+    }
     if (typeof text !== "string" || Buffer.byteLength(text) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large or invalid.");
     const packet = JSON.parse(text.replace(/^\uFEFF/, ""));
     const ciphertext = toCiphertext(packet);
@@ -49,6 +58,38 @@ function parse(text) {
     decodeBase64(sealed.authentication_tag_base64, 16);
     decodeBase64(sealed.ciphertext_base64);
     return {packet, ciphertext};
+}
+
+function packBinary(file) {
+    const ciphertext = toCiphertext(file);
+    const signatureMode = DSA.schemeOf(file.signature_sigma);
+    const signature = DSA.encodeSignature(file.signature_sigma, signatureMode);
+    if (file.qcord_version !== QCORD_VERSION) throw new Error("Binary packing requires a current Qcord envelope.");
+    const header = Buffer.concat([Buffer.from(magic),
+        Buffer.from([1, kemModes.indexOf(schemeOf(file)), signatureModes.indexOf(signatureMode)])]);
+    const sealed = file.encrypted_message;
+    const bytes = Buffer.concat([header, ciphertext, signature, decodeBase64(sealed.nonce_base64, 12),
+        decodeBase64(sealed.authentication_tag_base64, 16), decodeBase64(sealed.ciphertext_base64, undefined, 4 * Math.ceil(MAX_PACKED_FILE_SIZE / 3))]);
+    if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB. Remove media or shorten the message.");
+    return bytes;
+}
+
+function unpackBinary(bytes) {
+    if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB.");
+    const kemMode = kemModes[bytes[5]], signatureMode = signatureModes[bytes[6]];
+    if (bytes[4] !== 1 || !kemMode || !signatureMode) throw new Error("Unsupported binary Qcord header.");
+    const signatureParams = DSA.parameters(signatureMode);
+    const kemEnd = 7 + parameters(kemMode).ciphertextBytes;
+    const signatureEnd = kemEnd + signatureParams.challengeBytes + signatureParams.l * (signatureParams.gamma1 === 2 ** 17 ? 576 : 640) +
+        signatureParams.omega + signatureParams.k;
+    if (bytes.length < signatureEnd + 28) throw new Error("Truncated binary Qcord file.");
+    const ciphertext = bytes.subarray(7, kemEnd);
+    const file = fromCiphertext(ciphertext, kemMode);
+    file.signature_sigma = DSA.decodeSignature(bytes.subarray(kemEnd, signatureEnd), signatureMode);
+    file.encrypted_message = {nonce_base64: bytes.subarray(signatureEnd, signatureEnd + 12).toString("base64"),
+        authentication_tag_base64: bytes.subarray(signatureEnd + 12, signatureEnd + 28).toString("base64"),
+        ciphertext_base64: bytes.subarray(signatureEnd + 28).toString("base64")};
+    return {packet: file, ciphertext};
 }
 // Blank/missing signatures keep legacy files readable; populated components
 // identify ML-DSA from its own response shape and validate the whole signature.
@@ -87,4 +128,4 @@ function stringify(file) {
     const signature = sigma === undefined ? "" : `,\n  "signature_sigma": {\n    "c_tilde": ${JSON.stringify(sigma.c_tilde)},\n    "z": [${sigma.z.length ? "\n" + sigma.z.map(poly => "      [" + poly.join(", ") + "]").join(",\n") + "\n    " : ""}],\n    "h": [${sigma.h.length ? "\n" + sigma.h.map(indices => "      [" + indices.join(", ") + "]").join(",\n") + "\n    " : ""}]\n  }`;
     return `{\n  "qcord_version": ${file.qcord_version},\n${vectors},\n  "encrypted_message": ${sealed}${signature}\n}\n`;
 }
-module.exports = {signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, decodeBase64, aad, stringify};
+module.exports = {signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, packBinary, decodeBase64, aad, stringify};

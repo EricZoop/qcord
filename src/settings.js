@@ -2,7 +2,7 @@
 
 const {PQC} = require("./pqc");
 const {sha3_256, sha3_512} = require("@noble/hashes/sha3.js");
-const {ACTIVE_SCHEME, MAX_DECODED_FILE_SIZE} = require("./constants");
+const {ACTIVE_SCHEME, MAX_PACKED_FILE_SIZE} = require("./constants");
 const {parameters} = require("./parameters");
 const DSA = require("./mldsa");
 const config = require("./config");
@@ -35,12 +35,13 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             h("div", {className: "qc-panel"}, h("div", {className: "qc-label-row"}, h("span", {className: "qc-muted"}, result.source), h("div", {className: "qc-row"},
                 button("Check Signature Challenge", () => plugin.openVerification(result), {className: "qc-quiet"}),
                 button("Go Back", () => dialog.current.close(), {className: "qc-quiet", title: "Return to the main Qcord panel"}))),
-                h("div", {className: `qc-plaintext qcord-message ${plugin.markupClass}`}, plugin.messageContent(result.text, plugin.currentChannel())),
+                h("div", {className: `qc-plaintext qcord-message ${plugin.markupClass}`}, plugin.openedContent(result, plugin.currentChannel())),
                 h("details", null, h("summary", null, h(Icon, {name: "chevron"}), "Derived K"), code(result.key))));
     }
 
     function Panel() {
         const [step, setStep] = R.useState(0), [text, setText] = R.useState("");
+        const [media, setMedia] = R.useState([]), mediaPicker = R.useRef(null);
         const [channel, setChannel] = R.useState(() => plugin.currentChannel() || "");
         const [partners, setPartners] = R.useState(() => plugin.getSavedPartners());
         const [draft, setDraft] = R.useState(null), [messageReady, setMessageReady] = R.useState(false);
@@ -71,7 +72,7 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
         }, [step, signedDraft]);
         R.useEffect(() => {
             const stop = () => { alive.current = false; ticket.current++; M.wipe(preview.current); setDraft(null); setSignedDraft(null); setStopped(true); };
-            const reset = () => { invalidate(); setPartners([]); setText(""); setOpened(null); setContactsTab(null); setStep(0); setNotice("New key ready. Share your public key with contacts."); };
+            const reset = () => { invalidate(); setPartners([]); setText(""); setMedia([]); setOpened(null); setContactsTab(null); setStep(0); setNotice("New key ready. Share your public key with contacts."); };
             const modes = () => { setAutoEncrypt(plugin.autoEncrypt); setAutoDecrypt(plugin.autoDecrypt); setSaveReceipts(plugin.saveReceipts); setAutoVerify(plugin.autoVerify === true); };
             plugin.panels.add(stop); plugin.resets.add(reset); plugin.modeListeners.add(modes);
             return () => { alive.current = false; ticket.current++; M.wipe(preview.current); plugin.panels.delete(stop); plugin.resets.delete(reset); plugin.modeListeners.delete(modes); };
@@ -92,9 +93,9 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             if (!row) throw new Error("Save your recipient's public key first.");
             if (draft && !fresh) { setStep(target); return; }
             invalidate(); const request = ++ticket.current;
-            const result = await plugin.prepareEncapsulation(channel, scheme, text, {sign: false});
+            const result = await plugin.prepareEncapsulation(channel, scheme, text, {sign: false, media});
             if (!alive.current || request !== ticket.current) { M.wipe(result); return; }
-            preview.current = result; setDraft(result); setMessageReady(text.length > 0); setStep(target);
+            preview.current = result; setDraft(result); setMessageReady(text.length > 0 || media.length > 0); setStep(target);
         }
         const navigate = value => {
             if (value === step) return;
@@ -113,10 +114,18 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             run(() => prepare(value));
         };
         const refreshed = () => { invalidate(); setPartners(plugin.getSavedPartners()); setStep(0); };
-        function editMessage(value) {
-            setText(value); setAttached(false); setError(""); setMessageReady(false); setSignedDraft(null);
-            try { const next = plugin.updateDraftMessage(preview.current, value, {sign: false}); preview.current = next; setDraft(next); setMessageReady(value.length > 0); }
+        function editMessage(value, files = media) {
+            setText(value); setMedia(files); setAttached(false); setError(""); setMessageReady(false); setSignedDraft(null);
+            try { const next = plugin.updateDraftMessage(preview.current, value, {sign: false, media: files}); preview.current = next; setDraft(next); setMessageReady(value.length > 0 || files.length > 0); }
             catch (e) { setError(e.message); }
+        }
+        async function addMedia(files) {
+            const request = ticket.current;
+            if (files.some(file => !/^(image|video)\//.test(file.type))) throw new Error("Choose images or videos.");
+            if (media.reduce((sum, file) => sum + file.bytes.length, 0) + files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
+                throw new Error("Choose media totaling less than 20 MB to leave room for the encrypted envelope.");
+            const additions = await Promise.all(files.map(async file => ({name: file.name, bytes: new Uint8Array(await file.arrayBuffer())})));
+            if (alive.current && request === ticket.current) editMessage(text, [...media, ...additions]);
         }
         const vectorTiles = (polynomials, label, selected, select) => h("div", {className: "qc-vector-tiles", style: {gridTemplateColumns: `repeat(${polynomials.length}, minmax(0, 1fr))`}, "aria-label": `${label} vector`}, polynomials.map((values, i) => button(h(R.Fragment, null, h("span", null, `${label}[${i}]`), h(Sparkline, {values})), () => select(i), {key: i, "aria-pressed": selected === i})));
         let content;
@@ -197,12 +206,12 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
                     h(ChallengeSampling, {tau: sp.tau})),
                 file: h(R.Fragment, null, h("h3", null, "Review the signed attachment"),
                     p("The file carries the encrypted message and three signature values. The challenge seed c̃ ties the signature to the message. The response z and hints h let the recipient rebuild the commitment using your saved public signature key."),
-                    p("Attach .qcord stages this exact file in Discord."))
+                    p(`Attach .qcord stages the packed binary file in Discord (${signedDraft.attachment.length.toLocaleString()} bytes).`))
             };
             content = split(explanations[signaturePart],
             h(R.Fragment, null,
-                h(Tabs, {label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment JSON"]], value: signaturePart, onChange: value => { setSignaturePart(value); setSignatureIndex(0); }}),
-                signaturePart === "file" ? jsonPreview(signedDraft.wire, "Attachment preview", "Exact attachment JSON") : h(R.Fragment, null,
+                h(Tabs, {label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment preview"]], value: signaturePart, onChange: value => { setSignaturePart(value); setSignatureIndex(0); }}),
+                signaturePart === "file" ? jsonPreview(signedDraft.wire, "Signed draft", "Signed attachment preview") : h(R.Fragment, null,
                 h(Values, {items: [["Message representative μ", hex(signing.mu)], ["Challenge seed c̃", hex(Buffer.from(sigma.c_tilde, "base64"))]]}),
                 signaturePart !== "c" && h("div", {className: "qc-row qc-verification-rows", "aria-label": "Signature polynomial"}, Array.from({length: signaturePart === "z" ? sp.l : sp.k}, (_, i) => button(`${signaturePart}[${i}]`, () => setSignatureIndex(i), {key: i, "aria-pressed": selected === i}))),
                 h(Polynomial, {values, name: signaturePart === "c" ? "c · sparse challenge" : `${signaturePart}[${selected}] · ${signaturePart === "z" ? "masked response" : "hint bits"}`, signed: signaturePart !== "h", modulus: signaturePart === "h" ? 2 : DSA.Q}),
@@ -212,9 +221,19 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             content = split(h(R.Fragment, null, h(Variables, {items: [["K", "32-byte shared secret"], ["nonce", "12 fresh random bytes"], ["tag", "16-byte authentication tag"]]}),
                 h("h3", null, "Write the encrypted message"),
                 field("Message", h("textarea", {className: "qc-message-input", rows: 5, maxLength: 64000, value: text, disabled: busy, placeholder: "Your message… Discord Markdown is supported.", onChange: e => editMessage(e.target.value)})),
-                math("AES-256-GCM(K, nonce, message) → ciphertext + tag"),
-                p("One attachment carries u, v, and the encrypted message. Your saved K reopens sent files when Save receipts is on; the recipient uses their private key."),
-                p("Each edit encrypts the text with a fresh nonce. Select Next to sign the encrypted message.")),
+                h("section", {"aria-label": "Media attachments"},
+                    h("div", {className: "qc-row"}, h("strong", null, "Media attachments"),
+                        button("Add images or videos", () => mediaPicker.current.click(), {disabled: busy})),
+                    h("input", {ref: mediaPicker, hidden: true, type: "file", multiple: true, accept: "image/*,video/*",
+                        "aria-label": "Choose images or videos", onChange: e => {
+                            const files = Array.from(e.target.files || []); e.target.value = "";
+                            if (files.length) run(() => addMedia(files));
+                        }}),
+                    media.map((file, index) => h("div", {className: "qc-row", key: index}, h("span", null, file.name),
+                        button("Remove", () => editMessage(text, media.filter((_, i) => i !== index)),
+                            {disabled: busy, "aria-label": `Remove ${file.name}`})))),
+                math("AES-256-GCM(K, nonce, payload) → ciphertext + tag"),
+                p("Text and selected media share one encrypted payload. Select Next to sign it.")),
             jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON"));
         }
         if (stopped) return h("div", {className: "qc-panel"}, p("Qcord is stopped. Enable it and reopen the panel."));
@@ -232,9 +251,9 @@ module.exports = function getSettingsPanel(plugin, {onClose} = {}) {
             h("footer", {className: "qc-footer"}, button("Previous step", () => navigate(step - 1), {disabled: busy || step === 0}),
                 h("div", {className: "qc-feedback"}, h("div", {role: "alert", className: "qc-error"}, error), h("div", {role: "status"}, busy ? "Working…" : notice)),
                 button(h(R.Fragment, null, h(Icon, {name: "upload"}), "Open .qcord file"), () => filePicker.current.click(), {className: "qc-quiet qc-open-file", title: "Decrypt a downloaded .qcord file on this device", disabled: busy}),
-                h("input", {ref: filePicker, hidden: true, type: "file", accept: ".qcord,application/json", "aria-label": "Open saved .qcord file", onChange: e => {
+                h("input", {ref: filePicker, hidden: true, type: "file", accept: ".qcord", "aria-label": "Open saved .qcord file", onChange: e => {
                     const file = e.target.files?.[0]; e.target.value = "";
-                    if (file) run(async () => { if (file.size > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large."); const result = await plugin.openFile(await file.text(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null); if (alive.current) setOpened(result); });
+                    if (file) run(async () => { if (file.size > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file is too large."); const result = await plugin.openFile(await file.arrayBuffer(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null); if (alive.current) setOpened(result); });
                 }}),
                 step < signatureStep ? button("Next", () => navigate(step + 1), {className: "qc-primary", disabled: busy || !row || (step === messageStep && !messageReady)}) : button(attached ? "Attached" : "Attach .qcord", () => run(async () => { await plugin.stageDraft(signedDraft); if (alive.current) { setAttached(true); setNotice("Ready in Discord. Press Send to share."); } }), {className: "qc-primary", disabled: busy || attached || !signedDraft})),
             opened && h(OpenedMessage, {result: opened, onDismiss: () => setOpened(null)}),

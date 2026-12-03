@@ -6,7 +6,7 @@ const {parameters} = require("./parameters");
 const DSA = require("./mldsa");
 const packet = require("./packet");
 const message = require("./message");
-const {ACTIVE_SCHEME, MAX_DECODED_FILE_SIZE} = require("./constants");
+const {ACTIVE_SCHEME} = require("./constants");
 const raw = key => Buffer.from(key.bytes).toString("base64");
 
 module.exports = class Encapsulation {
@@ -128,7 +128,7 @@ module.exports = class Encapsulation {
         this.attachments?.clear(); this.scheduleMount?.();
     }
 
-    async prepareEncapsulation(channelId, scheme, text = "", {sign = true} = {}) {
+    async prepareEncapsulation(channelId, scheme, text = "", {sign = true, media = []} = {}) {
         scheme ||= this.getSavedPartners().find(row => row.channel_id === channelId)?.key_algorithm || ACTIVE_SCHEME;
         this.checkSession(this.session);
         const partner = this.getDirectPartner(channelId);
@@ -141,7 +141,7 @@ module.exports = class Encapsulation {
         try {
             this.checkSession(session);
             const file = packet.fromCiphertext(result.ciphertext, scheme);
-            file.encrypted_message = message.seal(text, result.sharedKey, file);
+            file.encrypted_message = message.seal(text, result.sharedKey, file, media);
             return this.serializeDraft({channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace}, {sign, signatureScheme});
         } catch (error) { require("./mlkem").wipe(result.trace); throw error; }
         finally { result.sharedKey.fill(0); result.m.fill(0); }
@@ -154,9 +154,12 @@ module.exports = class Encapsulation {
             if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
             file.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(file), identity.private_signature, signatureScheme), signatureScheme);
         } else delete file.signature_sigma;
-        const wire = packet.stringify(file);
-        if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file exceeds 1 MiB. Shorten the message.");
-        return {...draft, packet: file, wire};
+        const attachment = sign ? packet.packBinary(file) : null;
+        const sealed = file.encrypted_message;
+        const encoded = sealed.ciphertext_base64;
+        const preview = encoded.length > 96_000 ? {...file, encrypted_message: {...sealed,
+            ciphertext_base64: encoded.slice(0, 4096) + "… (preview truncated)"}} : file;
+        return {...draft, packet: file, wire: packet.stringify(preview), attachment};
     }
 
     updateDraftMessage(draft, text, options) {
@@ -164,7 +167,7 @@ module.exports = class Encapsulation {
         const key = message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes);
         try {
             const file = {...draft.packet};
-            file.encrypted_message = message.seal(text, key, file);
+            file.encrypted_message = message.seal(text, key, file, options?.media);
             return this.serializeDraft({...draft, packet: file}, options);
         } finally { key.fill(0); }
     }
@@ -176,7 +179,7 @@ module.exports = class Encapsulation {
         const rows = config.load("recipients") || [];
         const row = rows.find(r => r.channel_id === draft.channelId && r.public_encaps === draft.public_encaps && r.user_id === partner.userId);
         if (!row) throw new Error("The recipient key changed. Prepare a new draft.");
-        const {ciphertext, packet: file} = packet.parse(draft.wire);
+        const {ciphertext, packet: file} = packet.parse(draft.attachment);
         parameters(draft.scheme);
         const restored = await PQC.restoreEncapsulation(PQC.createPublicKey(row.public_encaps), draft.trace.m);
         try {
@@ -185,7 +188,8 @@ module.exports = class Encapsulation {
             const signatureScheme = DSA.schemeOf(file.signature_sigma);
             const ownPublic = config.load("dsa_set")[signatureScheme]?.public_signature;
             if (!ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, signatureScheme), packet.signaturePayload(file), ownPublic, signatureScheme)) throw new Error("Draft signature no longer matches your signing identity.");
-            if (!message.open(file, restored.sharedKey).length) throw new Error("Write a message before attaching.");
+            const opened = message.openPayload(file, restored.sharedKey);
+            if (!opened.text.length && !opened.media.length) throw new Error("Write a message or add media before attaching.");
             // Re-read after async work, preserving unrelated saves and detecting replacement.
             const current = config.load("recipients") || [];
             const target = current.find(r => r.channel_id === row.channel_id && r.public_encaps === row.public_encaps && r.user_id === row.user_id);
@@ -213,7 +217,7 @@ module.exports = class Encapsulation {
         try {
             this.checkSession(session);
             // No validity flag: ML-KEM implicitly rejects invalid ciphertexts by returning a fallback key.
-            return {scheme, key: sharedKey.toString("hex"), text: message.open(file, sharedKey)};
+            return {scheme, key: sharedKey.toString("hex"), ...message.openPayload(file, sharedKey)};
         } finally { sharedKey.fill(0); }
     }
 
@@ -240,7 +244,7 @@ module.exports = class Encapsulation {
         for (const record of candidates) {
             const key = packet.decodeBase64(record.k, 32);
             try {
-                return this.withVerification({scheme: packet.schemeOf(file), key: key.toString("hex"), text: message.open(file, key), source: "Saved sender K"}, file, channelId, sender);
+                return this.withVerification({scheme: packet.schemeOf(file), key: key.toString("hex"), ...message.openPayload(file, key), source: "Saved sender K"}, file, channelId, sender);
             } catch { /* Another receipt may share the filename epoch. */ }
             finally { key.fill(0); }
         }

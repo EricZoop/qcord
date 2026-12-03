@@ -17,7 +17,7 @@ const parameters = scheme => {
     return presets[scheme];
 };
 const mod = (x, q = Q) => ((x % q) + q) % q;
-const concat = (...parts) => Uint8Array.from(parts.flatMap(part => Array.from(part)));
+const concat = (...parts) => Buffer.concat(parts.map(part => Array.isArray(part) ? Buffer.from(part) : part));
 const blank = sigma => !sigma || sigma.c_tilde === "" && Array.isArray(sigma.z) && !sigma.z.length && Array.isArray(sigma.h) && !sigma.h.length;
 function challengeBytes(text, size) {
     if (typeof text !== "string" || text.length !== 4 * Math.ceil(size / 3)) throw new Error("Invalid ML-DSA challenge length.");

@@ -5,7 +5,8 @@ const {ml_dsa44, ml_dsa65, ml_dsa87} = require("@noble/post-quantum/ml-dsa.js");
 const {equalBytes} = require("@noble/post-quantum/utils.js");
 const {gcm} = require("@noble/ciphers/aes.js");
 const {randomBytes} = require("../src/pqc");
-const {aad, fromCiphertext} = require("../src/packet");
+const {aad, fromCiphertext, signaturePayload, stringify, packBinary} = require("../src/packet");
+const {seal} = require("../src/message");
 const kemTrace = require("../src/mlkem");
 const dsaTrace = require("../src/mldsa");
 const {parameters} = require("../src/parameters");
@@ -76,7 +77,7 @@ for (const [scheme, impl] of Object.entries(dsa)) {
     });
 }
 
-const aesSizes = {message_bytes: 1024, nonce_bytes: 12, tag_bytes: 16};
+const aesSizes = {message_bytes: 5 * 1024, nonce_bytes: 12, tag_bytes: 16};
 function aesInputs() {
     const plaintext = fixture(aesSizes.message_bytes, 19);
     const key = randomBytes(32);
@@ -114,4 +115,30 @@ for (const [scheme, arithmetic] of [["ml-kem", kemTrace], ["ml-dsa", dsaTrace]])
     });
 }
 
-module.exports = {cases};
+function envelopeSizes() {
+    const plaintext = "a".repeat(aesSizes.message_bytes);
+    const rows = [];
+    for (const [kemScheme, kemImpl] of Object.entries(kem)) {
+        const {publicKey} = kemImpl.keygen(fixture(kemImpl.lengths.seed, 9));
+        const {cipherText, sharedSecret} = kemImpl.encapsulate(publicKey, fixture(kemImpl.lengths.msgRand, 23));
+        const file = fromCiphertext(cipherText, kemScheme);
+        file.encrypted_message = seal(plaintext, sharedSecret, file);
+        for (const [signatureScheme, impl] of Object.entries(dsa)) {
+            const {secretKey} = impl.keygen(fixture(impl.lengths.seed, 13));
+            const signature = impl.sign(signaturePayload(file), secretKey, {extraEntropy: false});
+            file.signature_sigma = dsaTrace.decodeSignature(signature, signatureScheme);
+            const base64 = bytes => Buffer.from(bytes).toString("base64");
+            const packed = {qcord_version: file.qcord_version, kem_base64: base64(cipherText),
+                encrypted_message: file.encrypted_message, signature_base64: base64(signature)};
+            const aesBytes = plaintext.length + 12 + 16;
+            rows.push({kem: kemScheme, signature: signatureScheme, plaintext_bytes: plaintext.length,
+                json_bytes: Buffer.byteLength(stringify(file)), packed_json_bytes: Buffer.byteLength(JSON.stringify(packed)),
+                binary_payload_bytes: cipherText.length + signature.length + aesBytes,
+                binary_upload_bytes: packBinary(file).length,
+                aes_bytes: aesBytes, kem_bytes: cipherText.length, signature_bytes: signature.length});
+        }
+    }
+    return rows;
+}
+
+module.exports = {cases, envelopeSizes};

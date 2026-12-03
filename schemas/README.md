@@ -6,6 +6,10 @@ Qcord supports any combination of ML-KEM-512 / ML-KEM-768 / ML-KEM-1024 and ML-D
 
 ## Message attachment
 
+New uploads start with `QCRD` (four ASCII bytes), then one byte each for the binary format revision (1), ML-KEM mode (0/1/2 for 512/768/1024), and ML-DSA mode (0/1/2 for 44/65/87). Next are the standard packed ML-KEM ciphertext and ML-DSA signature, the 12-byte nonce, the 16-byte GCM tag, and the remaining bytes of AES-GCM ciphertext. The mode bytes determine the packed KEM and signature lengths.
+
+The authenticated plaintext is UTF-8 text or a media bundle. A bundle starts with byte `0xff`, a four-byte big-endian manifest length, a UTF-8 JSON manifest with `text` and `files` entries (each with `name` and byte `size`), then raw file bytes in manifest order. The binary reader reconstructs the same canonical version-3 representation for AAD and signature verification. The JSON below remains readable as a legacy attachment and is used for the draft visualization.
+
 ```json
 {
   "qcord_version": 3,

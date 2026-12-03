@@ -2,3 +2,7 @@ __pycache__/
 *.csv
 *.etl
 *.html
+*-timings.png
+*-ml-kem-*.png
+*-ml-dsa-*.png
+*-envelope-sizes.png

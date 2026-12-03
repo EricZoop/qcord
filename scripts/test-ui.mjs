@@ -234,9 +234,9 @@ try {
     assert.ok(!Object.hasOwn(first, "signature_sigma"), "Writing a message does not sign it");
     await next.click(); await idle();
     const responseTab = composer.getByRole("tab", {name: "Response z", exact: true});
-    const fileTab = composer.getByRole("tab", {name: "Attachment JSON", exact: true});
+    const fileTab = composer.getByRole("tab", {name: "Attachment preview", exact: true});
     await fileTab.click();
-    const firstSigned = JSON.parse(await composer.getByLabel("Exact attachment JSON").innerText());
+    const firstSigned = JSON.parse(await composer.getByLabel("Signed attachment preview").innerText());
     await responseTab.click();
     await stage("4. Write message");
     const text = "\uFEFFHello from both sides 👋\nα + β";
@@ -288,7 +288,10 @@ try {
     assert.deepEqual(file.encrypted_message, unsigned.encrypted_message);
     assert.ok(!wire.includes("Hello from both sides")); await noOuterOverflow();
     await attach.click(); await idle();
-    assert.equal(await page.evaluate(async () => window.qcordTest.state.staged[0].files[0].file.text()), wire);
+    assert.equal(await page.evaluate(async () => {
+        const file = window.qcordTest.state.staged[0].files[0].file;
+        return file.type + ":" + await file.slice(0, 4).text();
+    }), "application/octet-stream:QCRD");
     assert.equal(await page.evaluate(() => window.qcordTest.data.recipients.find(row=>row.channel_id==="100").encapsulations.length), 1);
     await filesDock.getByRole("button", {name: /^\d+\.qcord$/}).click();
     await fileViewer.waitFor();
@@ -365,7 +368,7 @@ try {
     await add(autoWire,{id:"903",url:"https://example.com/attachments/100/903/message.qcord"});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>window.qcordTest.state.downloads.length),downloadsBefore,"Untrusted hosts are never fetched");
-    await add(autoWire,{id:"904",size:1024*1024+1});await settle("904");
+    await add(autoWire,{id:"904",size:20_000_001});await settle("904");
     assert.equal(await page.locator("#chat-messages-100-904 .qcord-decrypted").count(),0);
     await page.evaluate(()=>{window.qcordTest.savedMarkdown=window.qcordTest.plugin.markdown;window.qcordTest.plugin.markdown=null;});
     await add(autoWire,{id:"907"});

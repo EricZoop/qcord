@@ -15,7 +15,7 @@ from pathlib import Path
 
 from benchmark.counters import EVENTS, LinuxPmu, WindowsCycles, WindowsPmu
 from benchmark.host import memory_description
-from benchmark.report import COMPARE, write_csv, write_html
+from benchmark.report import COMPARE, write_csv, write_html, write_size_csv
 
 
 ROOT = Path(__file__).resolve().parent
@@ -42,6 +42,7 @@ def parse_args():
     parser.add_argument("--diagnostics", action="store_true", help="Write a separate CPU and process-memory CSV")
     parser.add_argument("--browser-memory", metavar="CASE", action="append", default=[], help="Add MDN browser memory samples for an exact case, repeatable")
     parser.add_argument("--browser-timing", action="store_true", help="Compare selected AES-GCM cases in Chromium")
+    parser.add_argument("--plots", action="store_true", help="Save Matplotlib PNG charts beside the report")
     parser.add_argument("--output", type=Path, default=BENCHMARK / "results.html", help="Report destination (.html or .csv)")
     return parser.parse_args()
 
@@ -264,10 +265,20 @@ def main():
                     print(f"{row['case']:36} Chromium {row['browser_ms']:8.4f} ms", flush=True)
                 else:
                     row["browser_note"] = report.get("note") or "Browser timing unavailable"
+    sizes = json.loads(subprocess.check_output([node, str(WORKER), "--envelope-sizes"], cwd=ROOT,
+                                               encoding="utf-8", timeout=30))
+    plots = []
+    if args.plots:
+        try:
+            from benchmark.plots import write_plots
+        except ModuleNotFoundError as error:
+            raise SystemExit("Install plotting dependencies with python -m pip install -r requirements.txt.") from error
+        plots = write_plots(destination, rows, sizes)
     if destination.suffix.lower() == ".csv":
         write_csv(destination, rows, environment)
+        write_size_csv(destination.with_name(f"{destination.stem}-envelope-sizes.csv"), sizes)
     else:
-        write_html(destination, rows, environment, reference)
+        write_html(destination, rows, environment, reference, sizes, plots)
     print(f"Report: {destination}")
     if diagnostics_rows:
         path = destination.with_name(f"{destination.stem}-diagnostics.csv")

@@ -2327,7 +2327,8 @@ var require_constants = __commonJS({
       ACTIVE_SCHEME: "ml-kem-768",
       DEFAULT_SIGNATURE_SCHEME: "ml-dsa-65",
       BUTTON_SELECTOR: ".qcord-button",
-      MAX_DECODED_FILE_SIZE: 1024 * 1024
+      MAX_DECODED_FILE_SIZE: 1024 * 1024,
+      MAX_PACKED_FILE_SIZE: 2e7
     };
   }
 });
@@ -2665,7 +2666,7 @@ var require_mldsa = __commonJS({
       return presets[scheme];
     };
     var mod = (x, q = Q3) => (x % q + q) % q;
-    var concat = (...parts) => Uint8Array.from(parts.flatMap((part) => Array.from(part)));
+    var concat = (...parts) => Buffer.concat(parts.map((part) => Array.isArray(part) ? Buffer.from(part) : part));
     var blank = (sigma) => !sigma || sigma.c_tilde === "" && Array.isArray(sigma.z) && !sigma.z.length && Array.isArray(sigma.h) && !sigma.h.length;
     function challengeBytes(text, size) {
       if (typeof text !== "string" || text.length !== 4 * Math.ceil(size / 3)) throw new Error("Invalid ML-DSA challenge length.");
@@ -4358,7 +4359,10 @@ var require_packet = __commonJS({
     var { parameters: parameters2, PARAMETER_SETS } = require_parameters();
     var { encode, decode } = require_mlkem();
     var DSA = require_mldsa();
-    var { MAX_DECODED_FILE_SIZE, QCORD_VERSION } = require_constants();
+    var { MAX_DECODED_FILE_SIZE, MAX_PACKED_FILE_SIZE, QCORD_VERSION } = require_constants();
+    var magic = "QCRD";
+    var kemModes = ["ml-kem-512", "ml-kem-768", "ml-kem-1024"];
+    var signatureModes = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"];
     var usesNestedKem = (version) => version === QCORD_VERSION || version === 6;
     var coefficients = (file) => usesNestedKem(file?.qcord_version) ? file.kem : file;
     var schemeOf = (file) => Object.keys(PARAMETER_SETS).find((name) => parameters2(name).k === coefficients(file)?.u?.length);
@@ -4382,13 +4386,19 @@ var require_packet = __commonJS({
       if (!Array.isArray(kem.u) || kem.u.length !== k || !kem.u.every((p) => valid(p, du)) || !valid(kem.v, dv)) throw new Error("Invalid compressed u or v coefficients.");
       return Buffer.concat([...kem.u.map((p) => Buffer.from(encode(p, du))), Buffer.from(encode(kem.v, dv))]);
     }
-    function decodeBase64(value, size) {
-      if (typeof value !== "string" || value.length > MAX_DECODED_FILE_SIZE || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new Error("Invalid encrypted message field.");
+    function decodeBase64(value, size, maxLength = MAX_DECODED_FILE_SIZE) {
+      if (typeof value !== "string" || value.length > maxLength || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new Error("Invalid encrypted message field.");
       const bytes = Buffer.from(value, "base64");
       if (bytes.toString("base64") !== value || size !== void 0 && bytes.length !== size) throw new Error("Invalid encrypted message field length or Base64.");
       return bytes;
     }
     function parse(text) {
+      if (ArrayBuffer.isView(text) || Object.prototype.toString.call(text) === "[object ArrayBuffer]") {
+        const bytes = Buffer.from(ArrayBuffer.isView(text) ? new Uint8Array(text.buffer, text.byteOffset, text.byteLength) : text);
+        if (bytes.toString("latin1", 0, magic.length) === magic) return unpackBinary(bytes);
+        if (bytes.length > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large.");
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      }
       if (typeof text !== "string" || Buffer.byteLength(text) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large or invalid.");
       const packet = JSON.parse(text.replace(/^\uFEFF/, ""));
       const ciphertext = toCiphertext(packet);
@@ -4401,6 +4411,45 @@ var require_packet = __commonJS({
       decodeBase64(sealed.authentication_tag_base64, 16);
       decodeBase64(sealed.ciphertext_base64);
       return { packet, ciphertext };
+    }
+    function packBinary(file) {
+      const ciphertext = toCiphertext(file);
+      const signatureMode = DSA.schemeOf(file.signature_sigma);
+      const signature = DSA.encodeSignature(file.signature_sigma, signatureMode);
+      if (file.qcord_version !== QCORD_VERSION) throw new Error("Binary packing requires a current Qcord envelope.");
+      const header = Buffer.concat([
+        Buffer.from(magic),
+        Buffer.from([1, kemModes.indexOf(schemeOf(file)), signatureModes.indexOf(signatureMode)])
+      ]);
+      const sealed = file.encrypted_message;
+      const bytes = Buffer.concat([
+        header,
+        ciphertext,
+        signature,
+        decodeBase64(sealed.nonce_base64, 12),
+        decodeBase64(sealed.authentication_tag_base64, 16),
+        decodeBase64(sealed.ciphertext_base64, void 0, 4 * Math.ceil(MAX_PACKED_FILE_SIZE / 3))
+      ]);
+      if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB. Remove media or shorten the message.");
+      return bytes;
+    }
+    function unpackBinary(bytes) {
+      if (bytes.length > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file exceeds 20 MB.");
+      const kemMode = kemModes[bytes[5]], signatureMode = signatureModes[bytes[6]];
+      if (bytes[4] !== 1 || !kemMode || !signatureMode) throw new Error("Unsupported binary Qcord header.");
+      const signatureParams = DSA.parameters(signatureMode);
+      const kemEnd = 7 + parameters2(kemMode).ciphertextBytes;
+      const signatureEnd = kemEnd + signatureParams.challengeBytes + signatureParams.l * (signatureParams.gamma1 === 2 ** 17 ? 576 : 640) + signatureParams.omega + signatureParams.k;
+      if (bytes.length < signatureEnd + 28) throw new Error("Truncated binary Qcord file.");
+      const ciphertext = bytes.subarray(7, kemEnd);
+      const file = fromCiphertext(ciphertext, kemMode);
+      file.signature_sigma = DSA.decodeSignature(bytes.subarray(kemEnd, signatureEnd), signatureMode);
+      file.encrypted_message = {
+        nonce_base64: bytes.subarray(signatureEnd, signatureEnd + 12).toString("base64"),
+        authentication_tag_base64: bytes.subarray(signatureEnd + 12, signatureEnd + 28).toString("base64"),
+        ciphertext_base64: bytes.subarray(signatureEnd + 28).toString("base64")
+      };
+      return { packet: file, ciphertext };
     }
     function validateSignature(sigma, version) {
       if (!sigma || typeof sigma !== "object" || Array.isArray(sigma) || Object.keys(sigma).sort().join() !== "c_tilde,h,z") throw new Error("Invalid signature_sigma fields.");
@@ -4447,7 +4496,7 @@ ${vectors},
 }
 `;
     }
-    module2.exports = { signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, decodeBase64, aad, stringify };
+    module2.exports = { signaturePayload, schemeOf, fromCiphertext, toCiphertext, parse, packBinary, decodeBase64, aad, stringify };
   }
 });
 
@@ -4460,7 +4509,8 @@ var require_message = __commonJS({
     var { randomBytes: randomBytes3 } = require_pqc();
     var { decodeBase64, aad } = require_packet();
     var { PARAMETER_SETS } = require_parameters();
-    var { MAX_DECODED_FILE_SIZE } = require_constants();
+    var { MAX_PACKED_FILE_SIZE } = require_constants();
+    var utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     function keyFromM(m, ek) {
       if (m.length !== 32 || !Object.values(PARAMETER_SETS).some((p) => p.publicBytes === ek.length)) throw new Error("Expected 32-byte m and a supported ML-KEM public key.");
       const kr = sha3_5122(Uint8Array.from([...m, ...sha3_2562(ek)]));
@@ -4470,11 +4520,17 @@ var require_message = __commonJS({
         kr.fill(0);
       }
     }
-    function seal(text, key, file) {
+    function seal(text, key, file, media = []) {
       if (typeof text !== "string") throw new Error("Enter a text message.");
-      const input = new TextEncoder().encode(text);
-      if (input.length > MAX_DECODED_FILE_SIZE) throw new Error("Message is too large.");
-      if (new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(input) !== text) throw new Error("Your text contains an unpaired Unicode surrogate.");
+      const textBytes = Buffer.from(text, "utf8");
+      if (utf8.decode(textBytes) !== text) throw new Error("Your text contains an unpaired Unicode surrogate.");
+      const manifest = media.length ? Buffer.from(JSON.stringify({ text, files: media.map(({ name, bytes }) => ({ name, size: bytes.length })) })) : null;
+      const header = Buffer.alloc(5);
+      header[0] = 255;
+      if (manifest) header.writeUInt32BE(manifest.length, 1);
+      const size = manifest ? header.length + manifest.length + media.reduce((sum, file2) => sum + file2.bytes.length, 0) : textBytes.length;
+      if (size > MAX_PACKED_FILE_SIZE) throw new Error("Message and media exceed 20 MB.");
+      const input = manifest ? Buffer.concat([header, manifest, ...media.map((file2) => file2.bytes)], size) : textBytes;
       const nonce = randomBytes3(12);
       try {
         const sealed = Buffer.from(gcm2(Uint8Array.from(key), nonce, Uint8Array.from(aad(file))).encrypt(input));
@@ -4483,21 +4539,39 @@ var require_message = __commonJS({
         input.fill(0);
       }
     }
-    function open(file, key) {
+    function openPayload(file, key) {
       const sealed = file.encrypted_message;
       const nonce = decodeBase64(sealed.nonce_base64, 12);
-      const ciphertext = Buffer.concat([decodeBase64(sealed.ciphertext_base64), decodeBase64(sealed.authentication_tag_base64, 16)]);
+      const ciphertext = Buffer.concat([
+        decodeBase64(sealed.ciphertext_base64, void 0, 4 * Math.ceil(MAX_PACKED_FILE_SIZE / 3)),
+        decodeBase64(sealed.authentication_tag_base64, 16)
+      ]);
       let plaintext;
       try {
         plaintext = gcm2(Uint8Array.from(key), Uint8Array.from(nonce), Uint8Array.from(aad(file))).decrypt(Uint8Array.from(ciphertext));
-        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plaintext);
+        if (plaintext[0] !== 255) return { text: utf8.decode(plaintext), media: [] };
+        const bytes = Buffer.from(plaintext.buffer, plaintext.byteOffset, plaintext.byteLength);
+        let offset = 5 + bytes.readUInt32BE(1);
+        if (offset > bytes.length) throw new Error("Invalid media manifest length.");
+        const { text, files } = JSON.parse(utf8.decode(bytes.subarray(5, offset)));
+        if (typeof text !== "string" || !Array.isArray(files) || !files.length) throw new Error("Invalid media manifest.");
+        const media = files.map(({ name, size }) => {
+          if (typeof name !== "string" || !name || !Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset)
+            throw new Error("Invalid media entry.");
+          const content = Uint8Array.from(bytes.subarray(offset, offset + size));
+          offset += size;
+          return { name, bytes: content };
+        });
+        if (offset !== bytes.length) throw new Error("Invalid media data length.");
+        return { text, media };
       } catch {
         throw new Error("Could not decrypt this message: wrong key or modified file.");
       } finally {
         plaintext?.fill(0);
       }
     }
-    module2.exports = { keyFromM, seal, open };
+    var open = (file, key) => openPayload(file, key).text;
+    module2.exports = { keyFromM, seal, open, openPayload };
   }
 });
 
@@ -4688,7 +4762,7 @@ var require_messaging = __commonJS({
     var DSA = require_mldsa();
     var packet = require_packet();
     var message = require_message();
-    var { ACTIVE_SCHEME: ACTIVE_SCHEME2, MAX_DECODED_FILE_SIZE } = require_constants();
+    var { ACTIVE_SCHEME: ACTIVE_SCHEME2 } = require_constants();
     var raw = (key) => Buffer.from(key.bytes).toString("base64");
     module2.exports = class Encapsulation {
       async generateKeys(scheme = config2.load("active_kem")) {
@@ -4813,7 +4887,7 @@ var require_messaging = __commonJS({
         this.attachments?.clear();
         this.scheduleMount?.();
       }
-      async prepareEncapsulation(channelId, scheme, text = "", { sign = true } = {}) {
+      async prepareEncapsulation(channelId, scheme, text = "", { sign = true, media = [] } = {}) {
         scheme || (scheme = this.getSavedPartners().find((row2) => row2.channel_id === channelId)?.key_algorithm || ACTIVE_SCHEME2);
         this.checkSession(this.session);
         const partner = this.getDirectPartner(channelId);
@@ -4826,7 +4900,7 @@ var require_messaging = __commonJS({
         try {
           this.checkSession(session);
           const file = packet.fromCiphertext(result.ciphertext, scheme);
-          file.encrypted_message = message.seal(text, result.sharedKey, file);
+          file.encrypted_message = message.seal(text, result.sharedKey, file, media);
           return this.serializeDraft({ channelId, scheme, public_encaps: row.public_encaps, message_epoch: Date.now(), packet: file, trace: result.trace }, { sign, signatureScheme });
         } catch (error) {
           require_mlkem().wipe(result.trace);
@@ -4843,16 +4917,21 @@ var require_messaging = __commonJS({
           if (!identity?.private_signature) throw new Error("Generate your signing identity before composing.");
           file.signature_sigma = DSA.decodeSignature(PQC.sign(packet.signaturePayload(file), identity.private_signature, signatureScheme), signatureScheme);
         } else delete file.signature_sigma;
-        const wire = packet.stringify(file);
-        if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file exceeds 1 MiB. Shorten the message.");
-        return { ...draft, packet: file, wire };
+        const attachment = sign ? packet.packBinary(file) : null;
+        const sealed = file.encrypted_message;
+        const encoded = sealed.ciphertext_base64;
+        const preview = encoded.length > 96e3 ? { ...file, encrypted_message: {
+          ...sealed,
+          ciphertext_base64: encoded.slice(0, 4096) + "\u2026 (preview truncated)"
+        } } : file;
+        return { ...draft, packet: file, wire: packet.stringify(preview), attachment };
       }
       updateDraftMessage(draft, text, options) {
         this.checkSession(this.session);
         const key = message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes);
         try {
           const file = { ...draft.packet };
-          file.encrypted_message = message.seal(text, key, file);
+          file.encrypted_message = message.seal(text, key, file, options?.media);
           return this.serializeDraft({ ...draft, packet: file }, options);
         } finally {
           key.fill(0);
@@ -4865,7 +4944,7 @@ var require_messaging = __commonJS({
         const rows = config2.load("recipients") || [];
         const row = rows.find((r) => r.channel_id === draft.channelId && r.public_encaps === draft.public_encaps && r.user_id === partner.userId);
         if (!row) throw new Error("The recipient key changed. Prepare a new draft.");
-        const { ciphertext, packet: file } = packet.parse(draft.wire);
+        const { ciphertext, packet: file } = packet.parse(draft.attachment);
         parameters2(draft.scheme);
         const restored = await PQC.restoreEncapsulation(PQC.createPublicKey(row.public_encaps), draft.trace.m);
         try {
@@ -4874,7 +4953,8 @@ var require_messaging = __commonJS({
           const signatureScheme = DSA.schemeOf(file.signature_sigma);
           const ownPublic = config2.load("dsa_set")[signatureScheme]?.public_signature;
           if (!ownPublic || !PQC.verify(DSA.encodeSignature(file.signature_sigma, signatureScheme), packet.signaturePayload(file), ownPublic, signatureScheme)) throw new Error("Draft signature no longer matches your signing identity.");
-          if (!message.open(file, restored.sharedKey).length) throw new Error("Write a message before attaching.");
+          const opened = message.openPayload(file, restored.sharedKey);
+          if (!opened.text.length && !opened.media.length) throw new Error("Write a message or add media before attaching.");
           const current = config2.load("recipients") || [];
           const target = current.find((r) => r.channel_id === row.channel_id && r.public_encaps === row.public_encaps && r.user_id === row.user_id);
           if (!target) throw new Error("The recipient key changed. Prepare a new draft.");
@@ -4902,7 +4982,7 @@ var require_messaging = __commonJS({
         const sharedKey = await PQC.decapsulate(keys.privateKey, ciphertext);
         try {
           this.checkSession(session);
-          return { scheme, key: sharedKey.toString("hex"), text: message.open(file, sharedKey) };
+          return { scheme, key: sharedKey.toString("hex"), ...message.openPayload(file, sharedKey) };
         } finally {
           sharedKey.fill(0);
         }
@@ -4929,7 +5009,7 @@ var require_messaging = __commonJS({
         for (const record of candidates) {
           const key = packet.decodeBase64(record.k, 32);
           try {
-            return this.withVerification({ scheme: packet.schemeOf(file), key: key.toString("hex"), text: message.open(file, key), source: "Saved sender K" }, file, channelId, sender);
+            return this.withVerification({ scheme: packet.schemeOf(file), key: key.toString("hex"), ...message.openPayload(file, key), source: "Saved sender K" }, file, channelId, sender);
           } catch {
           } finally {
             key.fill(0);
@@ -5622,7 +5702,7 @@ var require_settings = __commonJS({
     "use strict";
     var { PQC } = require_pqc();
     var { sha3_256: sha3_2562, sha3_512: sha3_5122 } = (init_sha3(), __toCommonJS(sha3_exports));
-    var { ACTIVE_SCHEME: ACTIVE_SCHEME2, MAX_DECODED_FILE_SIZE } = require_constants();
+    var { ACTIVE_SCHEME: ACTIVE_SCHEME2, MAX_PACKED_FILE_SIZE } = require_constants();
     var { parameters: parameters2 } = require_parameters();
     var DSA = require_mldsa();
     var config2 = require_config();
@@ -5670,13 +5750,14 @@ var require_settings = __commonJS({
               button("Check Signature Challenge", () => plugin.openVerification(result), { className: "qc-quiet" }),
               button("Go Back", () => dialog.current.close(), { className: "qc-quiet", title: "Return to the main Qcord panel" })
             )),
-            h("div", { className: `qc-plaintext qcord-message ${plugin.markupClass}` }, plugin.messageContent(result.text, plugin.currentChannel())),
+            h("div", { className: `qc-plaintext qcord-message ${plugin.markupClass}` }, plugin.openedContent(result, plugin.currentChannel())),
             h("details", null, h("summary", null, h(Icon, { name: "chevron" }), "Derived K"), code(result.key))
           )
         );
       }
       function Panel() {
         const [step, setStep] = R.useState(0), [text, setText] = R.useState("");
+        const [media, setMedia] = R.useState([]), mediaPicker = R.useRef(null);
         const [channel, setChannel] = R.useState(() => plugin.currentChannel() || "");
         const [partners, setPartners] = R.useState(() => plugin.getSavedPartners());
         const [draft, setDraft] = R.useState(null), [messageReady, setMessageReady] = R.useState(false);
@@ -5722,6 +5803,7 @@ var require_settings = __commonJS({
             invalidate();
             setPartners([]);
             setText("");
+            setMedia([]);
             setOpened(null);
             setContactsTab(null);
             setStep(0);
@@ -5788,14 +5870,14 @@ var require_settings = __commonJS({
           }
           invalidate();
           const request = ++ticket.current;
-          const result = await plugin.prepareEncapsulation(channel, scheme, text, { sign: false });
+          const result = await plugin.prepareEncapsulation(channel, scheme, text, { sign: false, media });
           if (!alive.current || request !== ticket.current) {
             M.wipe(result);
             return;
           }
           preview.current = result;
           setDraft(result);
-          setMessageReady(text.length > 0);
+          setMessageReady(text.length > 0 || media.length > 0);
           setStep(target);
         }
         const navigate = (value) => {
@@ -5825,20 +5907,29 @@ var require_settings = __commonJS({
           setPartners(plugin.getSavedPartners());
           setStep(0);
         };
-        function editMessage(value) {
+        function editMessage(value, files = media) {
           setText(value);
+          setMedia(files);
           setAttached(false);
           setError("");
           setMessageReady(false);
           setSignedDraft(null);
           try {
-            const next = plugin.updateDraftMessage(preview.current, value, { sign: false });
+            const next = plugin.updateDraftMessage(preview.current, value, { sign: false, media: files });
             preview.current = next;
             setDraft(next);
-            setMessageReady(value.length > 0);
+            setMessageReady(value.length > 0 || files.length > 0);
           } catch (e) {
             setError(e.message);
           }
+        }
+        async function addMedia(files) {
+          const request = ticket.current;
+          if (files.some((file) => !/^(image|video)\//.test(file.type))) throw new Error("Choose images or videos.");
+          if (media.reduce((sum, file) => sum + file.bytes.length, 0) + files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
+            throw new Error("Choose media totaling less than 20 MB to leave room for the encrypted envelope.");
+          const additions = await Promise.all(files.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+          if (alive.current && request === ticket.current) editMessage(text, [...media, ...additions]);
         }
         const vectorTiles = (polynomials, label, selected, select) => h("div", { className: "qc-vector-tiles", style: { gridTemplateColumns: `repeat(${polynomials.length}, minmax(0, 1fr))` }, "aria-label": `${label} vector` }, polynomials.map((values, i) => button(h(R.Fragment, null, h("span", null, `${label}[${i}]`), h(Sparkline, { values })), () => select(i), { key: i, "aria-pressed": selected === i })));
         let content;
@@ -5982,7 +6073,7 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
               null,
               h("h3", null, "Review the signed attachment"),
               p("The file carries the encrypted message and three signature values. The challenge seed c\u0303 ties the signature to the message. The response z and hints h let the recipient rebuild the commitment using your saved public signature key."),
-              p("Attach .qcord stages this exact file in Discord.")
+              p(`Attach .qcord stages the packed binary file in Discord (${signedDraft.attachment.length.toLocaleString()} bytes).`)
             )
           };
           content = split2(
@@ -5990,11 +6081,11 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
             h(
               R.Fragment,
               null,
-              h(Tabs, { label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment JSON"]], value: signaturePart, onChange: (value) => {
+              h(Tabs, { label: "Signature review", items: [["z", "Response z"], ["h", "Hints h"], ["c", "Challenge c"], ["file", "Attachment preview"]], value: signaturePart, onChange: (value) => {
                 setSignaturePart(value);
                 setSignatureIndex(0);
               } }),
-              signaturePart === "file" ? jsonPreview(signedDraft.wire, "Attachment preview", "Exact attachment JSON") : h(
+              signaturePart === "file" ? jsonPreview(signedDraft.wire, "Signed draft", "Signed attachment preview") : h(
                 R.Fragment,
                 null,
                 h(Values, { items: [["Message representative \u03BC", hex(signing.mu)], ["Challenge seed c\u0303", hex(Buffer.from(sigma.c_tilde, "base64"))]] }),
@@ -6014,9 +6105,41 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
               h(Variables, { items: [["K", "32-byte shared secret"], ["nonce", "12 fresh random bytes"], ["tag", "16-byte authentication tag"]] }),
               h("h3", null, "Write the encrypted message"),
               field("Message", h("textarea", { className: "qc-message-input", rows: 5, maxLength: 64e3, value: text, disabled: busy, placeholder: "Your message\u2026 Discord Markdown is supported.", onChange: (e) => editMessage(e.target.value) })),
-              math("AES-256-GCM(K, nonce, message) \u2192 ciphertext + tag"),
-              p("One attachment carries u, v, and the encrypted message. Your saved K reopens sent files when Save receipts is on; the recipient uses their private key."),
-              p("Each edit encrypts the text with a fresh nonce. Select Next to sign the encrypted message.")
+              h(
+                "section",
+                { "aria-label": "Media attachments" },
+                h(
+                  "div",
+                  { className: "qc-row" },
+                  h("strong", null, "Media attachments"),
+                  button("Add images or videos", () => mediaPicker.current.click(), { disabled: busy })
+                ),
+                h("input", {
+                  ref: mediaPicker,
+                  hidden: true,
+                  type: "file",
+                  multiple: true,
+                  accept: "image/*,video/*",
+                  "aria-label": "Choose images or videos",
+                  onChange: (e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = "";
+                    if (files.length) run(() => addMedia(files));
+                  }
+                }),
+                media.map((file, index) => h(
+                  "div",
+                  { className: "qc-row", key: index },
+                  h("span", null, file.name),
+                  button(
+                    "Remove",
+                    () => editMessage(text, media.filter((_, i) => i !== index)),
+                    { disabled: busy, "aria-label": `Remove ${file.name}` }
+                  )
+                ))
+              ),
+              math("AES-256-GCM(K, nonce, payload) \u2192 ciphertext + tag"),
+              p("Text and selected media share one encrypted payload. Select Next to sign it.")
             ),
             jsonPreview(draft.wire, "Encrypted draft", "Unsigned draft JSON")
           );
@@ -6048,12 +6171,12 @@ e\u2082: ${t.e2.slice(0, 12).join(", ")} \u2026`))
             button("Previous step", () => navigate(step - 1), { disabled: busy || step === 0 }),
             h("div", { className: "qc-feedback" }, h("div", { role: "alert", className: "qc-error" }, error), h("div", { role: "status" }, busy ? "Working\u2026" : notice)),
             button(h(R.Fragment, null, h(Icon, { name: "upload" }), "Open .qcord file"), () => filePicker.current.click(), { className: "qc-quiet qc-open-file", title: "Decrypt a downloaded .qcord file on this device", disabled: busy }),
-            h("input", { ref: filePicker, hidden: true, type: "file", accept: ".qcord,application/json", "aria-label": "Open saved .qcord file", onChange: (e) => {
+            h("input", { ref: filePicker, hidden: true, type: "file", accept: ".qcord", "aria-label": "Open saved .qcord file", onChange: (e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
               if (file) run(async () => {
-                if (file.size > MAX_DECODED_FILE_SIZE) throw new Error("Qcord file is too large.");
-                const result = await plugin.openFile(await file.text(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null);
+                if (file.size > MAX_PACKED_FILE_SIZE) throw new Error("Qcord file is too large.");
+                const result = await plugin.openFile(await file.arrayBuffer(), channel, /^\d+\.qcord$/i.test(file.name) ? Number(file.name.split(".")[0]) : null);
                 if (alive.current) setOpened(result);
               });
             } }),
@@ -6118,7 +6241,7 @@ var require_styles = __commonJS({
 var require_attachments = __commonJS({
   "src/attachments.js"(exports2, module2) {
     "use strict";
-    var { MAX_DECODED_FILE_SIZE, NAME: NAME2 } = require_constants();
+    var { MAX_PACKED_FILE_SIZE, NAME: NAME2 } = require_constants();
     var { outlined } = require_icons();
     var LOGO = require_button();
     module2.exports = class AttachmentDecoder {
@@ -6175,9 +6298,9 @@ var require_attachments = __commonJS({
         try {
           const response = await BdApi.Net.fetch(entry.url, { timeout: 1e4, redirect: "error", maxRedirects: 0 });
           if (!response.ok || !current()) return;
-          if (Number(response.headers.get("content-length")) > MAX_DECODED_FILE_SIZE) return;
-          const wire = await response.text();
-          if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE || !current()) return;
+          if (Number(response.headers.get("content-length")) > MAX_PACKED_FILE_SIZE) return;
+          const wire = await response.arrayBuffer();
+          if (wire.byteLength > MAX_PACKED_FILE_SIZE || !current()) return;
           const messageId = link.closest('[id^="chat-messages-"]')?.id?.match(/^chat-messages-\d+-(\d+)$/)?.[1];
           const authorId = BdApi.Webpack.getStore?.("MessageStore")?.getMessage?.(channelId, messageId)?.author?.id || null;
           const result = await plugin.openFile(wire, channelId, messageEpoch, { authorId, requireAuthor: true });
@@ -6233,7 +6356,7 @@ var require_attachments = __commonJS({
             entry.inline.insertBefore(element, later?.[1].element || null);
           } else card.after(element);
           entry.root = BdApi.ReactDOM.createRoot(content);
-          entry.root.render(plugin.messageContent(result.text, channelId));
+          entry.root.render(plugin.openedContent(result, channelId));
           card.classList.add("qcord-file-hidden");
         } catch (error) {
           entry.root?.unmount();
@@ -6524,6 +6647,26 @@ module.exports = class Qcord extends Encapsulation {
     }
     return text;
   }
+  openedContent(result, channelId) {
+    const { createElement: h, Fragment } = BdApi.React;
+    return h(
+      Fragment,
+      null,
+      this.messageContent(result.text, channelId),
+      result.media?.map(({ name, bytes }, index) => h("button", {
+        key: index,
+        type: "button",
+        onClick: () => {
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1e3);
+        }
+      }, `Download ${name}`))
+    );
+  }
   async stageDraft(draft, stillAllowed = () => true) {
     if (!this.running) throw new Error("Enable Qcord first.");
     if (this.currentChannel() !== draft.channelId) throw new Error("Open the selected recipient's DM before attaching.");
@@ -6534,7 +6677,7 @@ module.exports = class Qcord extends Encapsulation {
     this.checkSession(session);
     if (!stillAllowed()) throw new Error("Automatic encryption was cancelled. Your draft was kept.");
     if (this.currentChannel() !== draft.channelId) throw new Error("Open the selected recipient's DM before attaching.");
-    const file = new File([draft.wire], `${draft.message_epoch}.qcord`, { type: "application/json" });
+    const file = new File([draft.attachment], `${draft.message_epoch}.qcord`, { type: "application/octet-stream" });
     await attachments.addFiles({
       channelId: draft.channelId,
       draftType: 0,

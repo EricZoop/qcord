@@ -139,13 +139,33 @@ test("exact reviewed file is staged after K is saved; changed contacts, wrong DM
     const {sender} = await pair(Qcord);
     const draft = await sender.prepareEncapsulation("100", scheme, "Attach this");
     channel = "200"; await assert.rejects(sender.stageDraft(draft), /selected recipient/); channel = "100";
-    await sender.stageDraft(draft); assert.equal(staged.length, 1); assert.equal(await staged[0].files[0].file.text(), draft.wire);
+    await sender.stageDraft(draft); assert.equal(staged.length, 1);
+    assert.deepEqual(Buffer.from(await staged[0].files[0].file.arrayBuffer()), draft.attachment);
     assert.deepEqual(store.recipients[0].encapsulations[0], {message_epoch: draft.message_epoch, k: Buffer.from(message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes)).toString("base64")});
     assert.equal(staged[0].files[0].file.name, `${draft.message_epoch}.qcord`);
     const peer = await PQC.generateKeyPair(scheme); sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(peer.publicKey)}]);
     assert.equal(store.recipients[0].encapsulations.length, 0); await assert.rejects(sender.stageDraft(draft), /key changed/);
     await assert.rejects(sender.prepareEncapsulation("300"), /one-to-one/);
     await assert.rejects(sender.saveDraft(await sender.prepareEncapsulation("100")), /Write a message/);
+});
+
+test("binary attachments round-trip media through Discord staging and both key paths", async () => {
+    const {sender, receiver} = await pair(Qcord);
+    const media = [{name: "demo.png", bytes: Uint8Array.of(137, 80, 78, 71, 0, 255)},
+        {name: "clip.mp4", bytes: new Uint8Array(1_100_000).fill(67)}];
+    const draft = await sender.prepareEncapsulation("100", scheme, "", {media});
+    await sender.stageDraft(draft);
+    const file = staged[0].files[0].file;
+    assert.equal(file.type, "application/octet-stream");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    assert.equal(bytes.subarray(0, 4).toString(), "QCRD");
+    assert.ok(bytes.length < 1_110_000);
+    const incoming = await receiver.openFile(bytes, "100");
+    assert.equal(incoming.text, "");
+    assert.deepEqual(incoming.media, media);
+    assert.deepEqual((await sender.openFile(bytes, "100", draft.message_epoch)).media, media);
+    bytes[bytes.length - 1] ^= 1;
+    await assert.rejects(receiver.openFile(bytes, "100"), /Could not decrypt/);
 });
 
 test("migration cleans a version-2 config with stale prefixed fields and retains only the current 768 identity", async () => {
@@ -205,7 +225,7 @@ test("automatic encryption stages text without sending plaintext, while encrypti
     await actions.sendMessage("100",{content:"Normal text"});assert.equal(sent.length,1);assert.equal(staged.length,0);
     sender.setAutomatic("encrypt",true);assert.equal(sender.autoDecrypt,false);
     const result=await actions.sendMessage("100",{content:"Encrypted text"});assert.equal(result.shouldClear,true);assert.equal(sent.length,1);assert.equal(staged.length,1);
-    const wire=await staged[0].files[0].file.text();assert.equal((await sender.openFile(wire,"100")).text,"Encrypted text");
+    const wire=Buffer.from(await staged[0].files[0].file.arrayBuffer());assert.equal((await sender.openFile(wire,"100")).text,"Encrypted text");
     assert.ok(!wire.includes("Encrypted text"));
     await actions.sendMessage("100",{content:""});assert.equal(sent.length,2,"A second send submits the reviewed attachment");
     const failed=await actions.sendMessage("200",{content:"Keep this draft"});assert.equal(failed.shouldClear,false);assert.equal(sent.length,2);assert.equal(staged.length,1);
@@ -333,7 +353,7 @@ test("ML-DSA signs all levels, reproduces lecture verification values, and rejec
         sender.autoVerify=true;
         assert.equal((await sender.openFile(draft.wire,"100",draft.message_epoch)).signatureStatus,"verified", "Sent receipts verify against the local signing key");
         const altered = structuredClone(draft.packet); altered.signature_sigma.z[0][0]++;
-        await assert.rejects(sender.saveDraft({...draft, wire:packet.stringify(altered)}),/signature/);
+        await assert.rejects(sender.saveDraft({...draft, attachment:packet.packBinary(altered)}),/signature/);
     }
 });
 

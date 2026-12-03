@@ -1,6 +1,6 @@
 "use strict";
 
-const {MAX_DECODED_FILE_SIZE, NAME} = require("./constants");
+const {MAX_PACKED_FILE_SIZE, NAME} = require("./constants");
 const {outlined} = require("./icons");
 const LOGO = require("./button.svg");
 
@@ -52,10 +52,10 @@ module.exports = class AttachmentDecoder {
         try {
             const response = await BdApi.Net.fetch(entry.url, {timeout: 10000, redirect: "error", maxRedirects: 0});
             if (!response.ok || !current()) return;
-            if (Number(response.headers.get("content-length")) > MAX_DECODED_FILE_SIZE) return;
-            // BdApi.Net buffers the response; bound text parsing after download too.
-            const wire = await response.text();
-            if (Buffer.byteLength(wire) > MAX_DECODED_FILE_SIZE || !current()) return;
+            if (Number(response.headers.get("content-length")) > MAX_PACKED_FILE_SIZE) return;
+            // BdApi.Net buffers the response; check its actual size before parsing too.
+            const wire = await response.arrayBuffer();
+            if (wire.byteLength > MAX_PACKED_FILE_SIZE || !current()) return;
             const messageId = link.closest('[id^="chat-messages-"]')?.id?.match(/^chat-messages-\d+-(\d+)$/)?.[1];
             const authorId = BdApi.Webpack.getStore?.("MessageStore")?.getMessage?.(channelId, messageId)?.author?.id || null;
             const result = await plugin.openFile(wire, channelId, messageEpoch, {authorId, requireAuthor: true});
@@ -104,7 +104,7 @@ module.exports = class AttachmentDecoder {
                 entry.inline.insertBefore(element, later?.[1].element || null);
             } else card.after(element);
             entry.root = BdApi.ReactDOM.createRoot(content);
-            entry.root.render(plugin.messageContent(result.text, channelId));
+            entry.root.render(plugin.openedContent(result, channelId));
             card.classList.add("qcord-file-hidden");
         } catch (error) {
             entry.root?.unmount(); entry.element?.remove(); entry.root = null; entry.element = null;

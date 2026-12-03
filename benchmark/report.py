@@ -2,6 +2,7 @@
 
 import csv
 from html import escape
+from urllib.parse import quote
 
 
 SIGNATURES = ("keygen", "sign", "verify")
@@ -88,7 +89,7 @@ def aes_table(rows):
     if browser_version:
         context = f'Chromium {escape(browser_version)} ran the same warmed-up workload on this host. '
         if max(browser_times) < 1:
-            context += ('The measured AES medians are under 1 ms per 1 KiB message, '
+            context += ('The measured AES medians are under 1 ms per 5 KiB message, '
                         'so AES is unlikely to be a bottleneck for interactive text on this machine. ')
         context += 'These figures cover the cipher calls. Draft serialization, rendering, network time, and slower devices can affect perceived latency.'
     else:
@@ -112,7 +113,49 @@ def aes_table(rows):
             '<a href="https://github.com/paulmillr/noble-ciphers/blob/2.4.0/README.md#speed">Noble Ciphers 2.4.0 benchmarks</a>.</p></section>')
 
 
-def write_html(destination, rows, environment, reference):
+def write_size_csv(destination, rows):
+    with destination.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def size_table(rows):
+    entries = "".join(
+        f'<tr><th scope="row">{escape(row["kem"].upper())} / {escape(row["signature"].upper())}</th>'
+        f'<td>{display(row["json_bytes"])}</td><td>{display(row["packed_json_bytes"])}</td>'
+        f'<td>{display(row["binary_payload_bytes"])}</td>'
+        f'<td>{display(row["binary_upload_bytes"])}</td>'
+        f'<td>{1 - row["packed_json_bytes"] / row["json_bytes"]:.1%}</td></tr>'
+        for row in rows
+    )
+    return ('<section><h2>Attachment size and encoding overhead</h2><div class="table"><table><thead><tr>'
+            '<th scope="col">Parameter sets</th><th scope="col">Legacy JSON (bytes)</th>'
+            '<th scope="col">Packed + Base64 JSON (bytes)</th><th scope="col">Binary payload (bytes)</th>'
+            '<th scope="col">Binary upload (bytes)</th>'
+            '<th scope="col">Packed JSON reduction</th></tr></thead>'
+            f'<tbody>{entries}</tbody></table></div>'
+            '<p class="note">Each row measures one signed .qcord attachment for 5 KiB of UTF-8 text. '
+            'Legacy JSON spells out compressed KEM coefficients u and v, signature responses z, and hint indices h as decimal arrays. '
+            'Packed JSON is a hypothetical format with the standard packed ML-KEM ciphertext and ML-DSA signature as two Base64 strings, '
+            'similar to the public-key fields. It keeps the existing Base64 AES-GCM fields. Base64 adds about one third to binary size. '
+            'The exact legacy JSON size varies with coefficient values and hint counts.</p>'
+            '<p class="note">AES-GCM preserves the plaintext byte count in its ciphertext. For 5,120 bytes of text, '
+            'the raw AES envelope is 5,148 bytes with the nonce and tag, an increase of about 0.55%. Encoding those three '
+            'fields separately in Base64 takes 6,868 bytes before JSON field names and punctuation. '
+            'Any compression savings would come from compressing the plaintext first and depend on the input. '
+            'Qcord currently encrypts the text directly.</p>'
+            '<p class="note">The binary payload estimate adds the packed KEM ciphertext, packed signature, AES ciphertext '
+            'at the plaintext byte length, 12-byte nonce, and 16-byte tag. '
+            'The new binary upload adds seven bytes of framing and algorithm identifiers. '
+            'When sending media, Qcord also encrypts a manifest containing the text, filenames, and lengths.</p>'
+            '<p class="note">Discord lists a 20 MB attachment limit for non-Nitro accounts and checks the file before its own compression. '
+            'Qcord caps packed attachments at 20 MB and legacy JSON attachments at 1 MiB. '
+            'The 5 KiB examples fit comfortably under both limits. '
+            '<a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">Discord File Attachments FAQ</a>.</p></section>')
+
+
+def write_html(destination, rows, environment, reference, sizes, plots):
     category_and_key = [("nist_category", "NIST category"), ("public_key_bytes", "Public key (bytes)")]
     signature_rows = [row for row in rows if row["scheme"].startswith("ml-dsa-")]
     kem_rows = [row for row in rows if row["scheme"].startswith("ml-kem-")]
@@ -124,6 +167,7 @@ def write_html(destination, rows, environment, reference):
     signatures = comparison_table(signature_cases, "ML-DSA · published comparison", SIGNATURES, signature_sizes)
     kems = comparison_table(kem_cases, "ML-KEM · published comparison", KEMS, kem_sizes)
     aes = aes_table([row for row in rows if row["scheme"] == "aes-256-gcm"])
+    charts = "".join(f'<p><img src="{quote(name)}" alt="{escape(name, quote=True)}" style="max-width:100%"></p>' for name in plots)
     ratios = ratio_table({**signature_cases, **kem_cases})
     zoo_note = ('<p class="note">Each ratio divides the Qcord time by the Zoo time for the same operation. '
                 'The Zoo’s signature harness times key generation, but its published ML-DSA dataset lists only signing and verification. '
@@ -161,7 +205,7 @@ footer {{ margin-top: 30px; max-width: 80ch; font-size: .9rem; }} a {{ color: #0
 </style><main>
 <header><h1>Qcord performance comparison</h1><p><strong>Local</strong> · {host}</p><p>{backend}</p>
 <p><strong>Zoo</strong> · {zoo_host} · {escape(reference['run'])}</p></header>
-{signatures}{kems}{aes}{ratios}{zoo_note}{supplemental}{errors}
+{signatures}{kems}{aes}{size_table(sizes)}{charts}{ratios}{zoo_note}{supplemental}{errors}
 <footer><p>Times are median milliseconds per operation. Python starts the Node worker, which loads the code and warms up before timing.
 The timed calls operate on in-memory byte arrays, including a 1 KiB message for signatures. The timed workload performs no file or network I/O.
 The CPU performs the cryptographic computations and accesses data through its caches and RAM. Local RAM describes the host hardware.

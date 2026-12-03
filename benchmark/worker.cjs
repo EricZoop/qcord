@@ -2,12 +2,16 @@
 
 const os = require("node:os");
 const {createInterface} = require("node:readline");
-const {cases} = require("./workloads.cjs");
+const {cases, envelopeSizes} = require("./workloads.cjs");
 const qcord = require("../package.json");
 const emit = value => console.log(JSON.stringify(value));
 
 async function main() {
     const [id, ...args] = process.argv.slice(2);
+    if (id === "--envelope-sizes") {
+        emit(envelopeSizes());
+        return;
+    }
     if (id === "--list") {
         const cpu = os.cpus()[0];
         emit({cases: Object.values(cases).map(entry => entry.meta), environment: {

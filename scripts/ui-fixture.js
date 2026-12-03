@@ -41,7 +41,8 @@ BdApi.Net = {fetch: async (url, options) => {
     const item=downloads.get(url);
     if (!item) return {ok:false};
     if (item.wait) await item.wait;
-    return {ok:true, headers:{get:()=>String(item.size ?? new TextEncoder().encode(item.wire).length)}, text:async()=>item.wire};
+    const bytes = typeof item.wire === "string" ? new TextEncoder().encode(item.wire) : Uint8Array.from(item.wire);
+    return {ok:true, headers:{get:()=>String(item.size ?? bytes.length)}, arrayBuffer:async()=>bytes.buffer};
 }};
 const plugin=new Qcord();
 const getPartnerProfile = plugin.getPartnerProfile.bind(plugin);
@@ -59,7 +60,7 @@ function addAttachment(wire, {id="1",channel="100",url,delay=false,size,authorId
     url ||= `https://cdn.discordapp.com/attachments/${channel}/${id}/message.qcord?ex=fixture`;
     if (!authorId) {
         const recipientId = channels[channel]?.recipients[0] || "2";
-        try { const file=JSON.parse(wire), scheme=DSA.schemeOf(file.signature_sigma), own=data.dsa_set[scheme]?.public_signature;
+        try { const {packet: file}=packet.parse(typeof wire === "string" ? wire : Uint8Array.from(wire)), scheme=DSA.schemeOf(file.signature_sigma), own=data.dsa_set[scheme]?.public_signature;
             authorId = own && PQC.verify(DSA.encodeSignature(file.signature_sigma,scheme),packet.signaturePayload(file),own,scheme) ? "1" : recipientId;
         } catch { authorId=recipientId; }
     }
