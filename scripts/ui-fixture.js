@@ -17,7 +17,10 @@ const markdown = {reactParserFor() {}, parse: text => {
     if (state.markdownThrows) throw new Error("Mock renderer failed");
     return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => part.startsWith("**") ? React.createElement("strong", {key: i}, part.slice(2, -2)) : part.startsWith("`") ? React.createElement("code", {key: i}, part.slice(1, -1)) : part);
 }};
-const actions = {sendMessage: async (id, message) => { state.sent.push({id,message}); return {shouldClear:true}; }, editMessage() {}};
+const uploads = new Map();
+const actions = {sendMessage: async (id, message) => {
+    state.sent.push({id,message}); uploads.delete(id); return {shouldClear:true};
+}, editMessage() {}};
 const patches=[];
 const channels = {"100":{type:1,recipients:["2"]},"200":{type:1,recipients:["3"]}};
 const users = {
@@ -29,8 +32,13 @@ globalThis.BdApi = {
     Data: {load: (_,key) => structuredClone(data[key]),save: (_,key,value) => {data[key]=structuredClone(value);},delete: (_,key) => {delete data[key];}},
     DOM: {addStyle: (_,text) => {const el=document.createElement("style");el.textContent=text;document.head.append(el);},removeStyle(){}},
     Webpack: {
-        getByKeys: key => key==="parse"?markdown:key==="markup"?{markup:"discord-markup-fixture"}:key==="sendMessage"?actions:key==="addFiles"?{addFiles: async item=>{state.staged.push(item);}}:null,
-        getStore: name => ({SelectedChannelStore:{getChannelId:()=>state.channel},ChannelStore:{getChannel:id=>channels[id]},MessageStore:{getMessage:(_,id)=>({author:{id:messageAuthors.get(id)}})},UserStore:{getCurrentUser:()=>({id:"1"}),getUser:id=>users[id]}})[name]
+        getByKeys: key => key==="parse"?markdown:key==="markup"?{markup:"discord-markup-fixture"}:key==="sendMessage"?actions:
+            key==="clearAll"?{remove:(id,uploadId)=>uploads.set(id,(uploads.get(id)||[]).filter(upload=>upload.id!==uploadId))}:
+            key==="addFiles"?{addFiles: async value=>{
+                state.staged.push(value);
+                uploads.set(value.channelId,[...(uploads.get(value.channelId)||[]),...value.files.map(item=>({id:Symbol(),item}))]);
+            }}:null,
+        getStore: name => ({SelectedChannelStore:{getChannelId:()=>state.channel},ChannelStore:{getChannel:id=>channels[id]},MessageStore:{getMessage:(_,id)=>({author:{id:messageAuthors.get(id)}})},UserStore:{getCurrentUser:()=>({id:"1"}),getUser:id=>users[id]},UploadAttachmentStore:{getUploads:id=>uploads.get(id)||[]}})[name]
     },
     UI: {showToast:text=>state.notices.push(text),showConfirmationModal:(_,__,options)=>options.onConfirm?.()},
     Logger: {warn:()=>{}}

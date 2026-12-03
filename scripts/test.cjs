@@ -18,17 +18,24 @@ const configSchema = ajv.compile(JSON.parse(fs.readFileSync("schemas/config.sche
 const scheme = "ml-kem-768", signatureScheme = "ml-dsa-65", raw = key => Buffer.from(key.bytes).toString("base64");
 let store = {}, channel = "100", staged = [];
 let sent = [], unpatches = [];
-const actions = {sendMessage: async (channelId, value) => {sent.push({channelId,value});return {shouldClear:true};},editMessage(){}};
+const uploads = new Map();
+const actions = {sendMessage: async (channelId, value) => {sent.push({channelId,value,uploads: uploads.get(channelId)});uploads.delete(channelId);return {shouldClear:true};},editMessage(){}};
 global.document = {querySelectorAll: () => []};
 global.BdApi = {
     Data: {load: (_, key) => structuredClone(store[key]), save: (_, key, value) => { store[key] = structuredClone(value); }, delete: (_, key) => { delete store[key]; }},
-    Webpack: {getStore: name => ({ChannelStore: {getChannel: id => id === "300" ? {type: 3, recipients: ["2", "3"]} : {type: 1, recipients: ["2"]}}, UserStore: {getCurrentUser:()=>({id:"1"})}, SelectedChannelStore: {getChannelId: () => channel}})[name],
-        getByKeys: key => key === "sendMessage" ? actions : key === "addFiles" ? {addFiles: async value => staged.push(value)} : null},
+    Webpack: {getStore: name => ({ChannelStore: {getChannel: id => id === "300" ? {type: 3, recipients: ["2", "3"]} : {type: 1, recipients: ["2"]}}, UserStore: {getCurrentUser:()=>({id:"1"})}, SelectedChannelStore: {getChannelId: () => channel}, UploadAttachmentStore: {getUploads: id => uploads.get(id) || []}})[name],
+        getByKeys: key => key === "sendMessage" ? actions :
+            key === "clearAll" ? {remove: (id, uploadId) => uploads.set(id, (uploads.get(id) || []).filter(upload => upload.id !== uploadId))} :
+            key === "addFiles" ? {addFiles: async value => {
+                staged.push(value);
+                uploads.set(value.channelId, [...(uploads.get(value.channelId) || []),
+                    ...value.files.map(item => ({id: Symbol(), item}))]);
+            }} : null},
     Patcher:{instead:(_,object,key,callback)=>{const original=object[key];object[key]=function(...args){return callback(this,args,original);};const undo=()=>{object[key]=original;};unpatches.push(undo);return undo;},unpatchAll:()=>{unpatches.splice(0).reverse().forEach(undo=>undo());}},
     UI: {showToast() {}}
 };
 function client(Type = Encapsulation) { return Object.assign(new Type(), {running: true, session: {}, keyPairs: new Map(), keyTasks: new Map(), resets: new Set(), modeListeners:new Set(),pendingSends:new Map(),outgoingEpoch:{},autoEncrypt:false,autoDecrypt:true,attachments:{clear(){},retry(){},scan(){}},scheme}); }
-function reset() { BdApi.Patcher.unpatchAll();store = {}; channel = "100"; staged = [];sent=[]; config.initialize(); }
+function reset() { BdApi.Patcher.unpatchAll();store = {}; channel = "100"; staged = [];sent=[];uploads.clear(); config.initialize(); }
 async function pair(Type = Encapsulation) {
     reset(); const sender = client(Type), peer = await PQC.generateKeyPair(scheme);
     await sender.generateKeys();
@@ -242,6 +249,31 @@ test("toggling encryption cancels pending sends, and decryption changes do not c
     const next=actions.sendMessage("100",{content:"Keep encrypting"});sender.setAutomatic("decrypt",false);
     assert.equal((await next).shouldClear,true);assert.equal(staged.length,1);assert.equal(sent.length,0);
     assert.equal(sender.autoDecrypt,false);
+});
+
+test("Auto encrypt replaces composer attachments only after packing them", async () => {
+    const {sender, receiver} = await pair(Qcord);
+    sender.installSendHook();
+    sender.setAutomatic("encrypt", true);
+    const file = new File([Uint8Array.of(0, 255, 13)], "image.png", {type: "image/png"});
+    const raw = {id: "plain", item: {file}};
+    uploads.set("100", [raw]);
+    const unreadable = {id: "unreadable", item: {}};
+    uploads.set("100", [raw, unreadable]);
+    assert.equal((await actions.sendMessage("100", {content: ""})).shouldClear, false);
+    assert.deepEqual(uploads.get("100"), [raw, unreadable]);
+    assert.equal(sent.length, 0);
+    uploads.set("100", [raw]);
+    assert.equal((await actions.sendMessage("100", {content: ""})).shouldClear, true);
+    const [encrypted] = uploads.get("100");
+    assert.equal(uploads.get("100").length, 1);
+    assert.notEqual(encrypted.id, raw.id);
+    const opened = await receiver.decapsulateFile(await encrypted.item.file.arrayBuffer());
+    assert.equal(opened.text, "");
+    assert.deepEqual(opened.media, [{name: "image.png", bytes: Uint8Array.of(0, 255, 13)}]);
+    assert.equal(sent.length, 0);
+    await actions.sendMessage("100", {content: ""});
+    assert.deepEqual(sent[0].uploads, [encrypted]);
 });
 
 test("an unavailable send hook cannot enable automatic encryption", async () => {

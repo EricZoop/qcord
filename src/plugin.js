@@ -8,7 +8,10 @@ const PLUGIN_CSS = `@font-face { font-family: "Qcord Inter"; src: url("${require
 const AttachmentDecoder = require("./attachments");
 const dismissOnBackdrop = require("./dialog");
 const {parameters} = require("./parameters");
-const {NAME, ACTIVE_SCHEME, BUTTON_SELECTOR} = require("./constants");
+const {NAME, ACTIVE_SCHEME, BUTTON_SELECTOR, MAX_PACKED_FILE_SIZE} = require("./constants");
+const channelDraft = 0;
+const composerSelector = '[class*="channelTextArea"]';
+const editorSelector = '[role="textbox"][contenteditable="true"]';
 
 const previewTypes = new Map([
     ["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"],
@@ -22,13 +25,13 @@ function DecryptedMedia({name, bytes}) {
     const [url, setUrl] = useState(null), [failed, setFailed] = useState(false);
     const viewer = useRef(null);
     useEffect(() => {
-        if (!type) return;
-        const preview = URL.createObjectURL(new Blob([bytes], {type}));
+        const preview = URL.createObjectURL(new Blob([bytes], {type: type || "application/octet-stream"}));
         setUrl(preview);
         return () => URL.revokeObjectURL(preview);
     }, [bytes, type]);
-    if (!type || failed) return h("div", {className: "qcord-media"}, `${name} · Preview unavailable`);
     if (!url) return null;
+    if (!type || failed) return h("div", {className: "qcord-media"},
+        h("a", {href: url, download: name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")}, name));
     if (type.startsWith("video/")) return h("div", {className: "qcord-media"},
         h("video", {src: url, controls: true, controlsList: "nodownload", playsInline: true, preload: "metadata",
             "aria-label": name, onError: () => setFailed(true)}));
@@ -37,10 +40,8 @@ function DecryptedMedia({name, bytes}) {
         h("button", {className: "qcord-image-trigger", type: "button", "aria-label": `Expand ${name}`,
             onClick: () => viewer.current.showModal()},
         h("img", {src: url, alt: name, loading: "lazy", onError: () => setFailed(true)})),
-        h("dialog", {ref: viewer, className: "qcord-image-viewer", "aria-label": name,
+        h("dialog", {ref: viewer, className: "qcord-image-viewer", "aria-label": name, tabIndex: -1,
             onClick: event => { if (event.target === viewer.current) viewer.current.close(); }},
-        h("button", {type: "button", className: "qcord-image-close", "aria-label": "Close image",
-            onClick: () => viewer.current.close()}, "×"),
         h("img", {src: url, alt: name})));
 }
 
@@ -80,20 +81,82 @@ module.exports = class Qcord extends Encapsulation {
 
     installSendHook() {
         const actions = BdApi.Webpack.getByKeys("sendMessage", "editMessage");
+        this.uploadStore = BdApi.Webpack.getStore?.("UploadAttachmentStore");
+        this.uploadManager = BdApi.Webpack.getByKeys("clearAll", "addFile", "remove");
+        this.encryptedUploads = new WeakSet();
         this.sendHookReady = false;
-        try { if (typeof actions?.sendMessage === "function" && BdApi.Patcher?.instead) {
+        try { if (typeof actions?.sendMessage === "function" && typeof this.uploadStore?.getUploads === "function" && BdApi.Patcher?.instead) {
             const unpatch = BdApi.Patcher.instead(NAME, actions, "sendMessage", (context, args, original) => {
                 if (!this.running || !this.autoEncrypt) return original.apply(context, args);
                 if (typeof args[1]?.content !== "string") return this.blockSend("Qcord could not recognize this message. Your draft was kept.");
-                if (args[1].content.length) return this.prepareAutomaticMessage(args[0], args[1].content);
-                return original.apply(context, args); // Send the reviewed .qcord attachment.
+                try {
+                    const [channelId, {content}] = args;
+                    if (this.pendingSends.has(channelId)) return this.blockSend("Qcord is already preparing this attachment.");
+                    const uploads = this.composerUploads(channelId);
+                    const raw = uploads.filter(upload => !this.encryptedUploads.has(upload.item?.file));
+                    if (uploads.length && !raw.length && !content.trim()) {
+                        args[1] = {...args[1], content: ""};
+                        return original.apply(context, args);
+                    }
+                    if (content.length || raw.length) return this.prepareAutomaticMessage(channelId, content, uploads, raw);
+                    return original.apply(context, args); // Send the reviewed .qcord attachment.
+                } catch (error) { return this.blockSend(error.message); }
             });
             this.sendHookReady = typeof unpatch === "function";
+            // Discord can route attachment sends through its uploader before calling sendMessage.
+            if (this.sendHookReady && this.uploadStore?.getUploads) {
+                this.onComposerSend = event => this.interceptComposerSend(event);
+                document.addEventListener?.("keydown", this.onComposerSend, true);
+                document.addEventListener?.("click", this.onComposerSend, true);
+            }
         } } catch (error) { BdApi.Logger.warn(NAME, "Could not install Qcord's automatic encryption hook.", error); }
         if (!this.sendHookReady && this.autoEncrypt) {
             this.autoEncrypt = false; config.save("auto_encrypt", false);
             BdApi.UI.showToast("Qcord could not install automatic encryption. Auto-encrypt is off.", {type: "error"});
         }
+    }
+
+    composerUploads(channelId) {
+        if (!this.uploadStore?.getUploads) return [];
+        const uploads = this.uploadStore.getUploads(channelId, channelDraft) ?? [];
+        if (!Array.isArray(uploads)) throw new Error("Qcord could not read this composer’s attachments.");
+        return [...uploads];
+    }
+
+    interceptComposerSend(event) {
+        if (!this.running || !this.autoEncrypt || !(event.target instanceof Element)) return;
+        const keyboard = event.type === "keydown";
+        if (keyboard ? event.key !== "Enter" || event.shiftKey || event.isComposing || !event.target.closest(editorSelector)
+            : !event.target.closest('button[class*="sendButton_"], button[aria-label="Send Message" i], button[type="submit"]')) return;
+        const editor = event.target.closest(composerSelector)?.querySelector(editorSelector);
+        if (!editor) return;
+        const readText = () => editor.textContent ? editor.innerText : "";
+        const channelId = this.currentChannel();
+        let uploads, raw;
+        try {
+            uploads = this.composerUploads(channelId);
+            raw = uploads.filter(upload => !this.encryptedUploads.has(upload.item?.file));
+            if (!raw.length && !this.pendingSends.has(channelId) && (!uploads.length || !readText().trim())) return;
+        } catch (error) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            this.blockSend(error.message);
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const text = readText();
+        void this.prepareAutomaticMessage(channelId, text, uploads, raw, () => editor.isConnected && readText() === text)
+            .then(result => {
+                if (!result.shouldClear || !text || !editor.isConnected || readText() !== text) return;
+                editor.focus();
+                const range = document.createRange();
+                range.selectNodeContents(editor);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                document.execCommand("delete");
+            });
     }
 
     blockSend(reason) {
@@ -120,15 +183,28 @@ module.exports = class Qcord extends Encapsulation {
         for (const notify of this.modeListeners) notify();
     }
 
-    async prepareAutomaticMessage(channelId, text) {
+    async prepareAutomaticMessage(channelId, text, uploads = [], raw = [], editorUnchanged = () => true) {
         if (this.pendingSends.has(channelId)) return this.blockSend("Qcord is already preparing this attachment.");
         const session = this.session, epoch = this.outgoingEpoch;
         this.pendingSends.set(channelId, true);
         let draft;
         try {
-            draft = await this.prepareEncapsulation(channelId, undefined, text);
-            if (!this.running || !this.autoEncrypt || this.session !== session || this.outgoingEpoch !== epoch) throw new Error("Automatic encryption was cancelled. Your draft was kept.");
-            await this.stageDraft(draft, () => this.autoEncrypt && this.outgoingEpoch === epoch);
+            const files = raw.map(upload => upload.item?.file);
+            if (raw.length && (typeof this.uploadManager?.remove !== "function" ||
+                raw.some((upload, index) => upload.id == null || typeof files[index]?.arrayBuffer !== "function")))
+                throw new Error("Qcord could not read or replace these attachments. Your draft was kept.");
+            if (files.reduce((sum, file) => sum + file.size, 0) >= MAX_PACKED_FILE_SIZE)
+                throw new Error("Choose files totaling less than 20 MB to leave room for encryption.");
+            const media = await Promise.all(files.map(async file => ({name: file.name, bytes: new Uint8Array(await file.arrayBuffer())})));
+            const stillAllowed = stagedFile => {
+                if (!this.running || !this.autoEncrypt || this.session !== session || this.outgoingEpoch !== epoch || !editorUnchanged()) return false;
+                const current = this.composerUploads(channelId).filter(upload => !stagedFile || upload.item?.file !== stagedFile);
+                return current.length === uploads.length && current.every((upload, index) =>
+                    upload.id === uploads[index].id && upload.item?.file === uploads[index].item?.file);
+            };
+            if (!stillAllowed()) throw new Error("The composer changed. Your draft was kept.");
+            draft = await this.prepareEncapsulation(channelId, undefined, text, {media});
+            await this.stageDraft(draft, stillAllowed, raw);
             return {shouldClear: true, shouldRefocus: true};
         } catch (error) { return this.blockSend(error.message); }
         finally { require("./mlkem").wipe(draft); this.pendingSends.delete(channelId); }
@@ -148,7 +224,7 @@ module.exports = class Qcord extends Encapsulation {
             result.media?.map(({name, bytes}, index) => h(DecryptedMedia, {key: index, name, bytes})));
     }
 
-    async stageDraft(draft, stillAllowed = () => true) {
+    async stageDraft(draft, stillAllowed = () => true, replace = []) {
         if (!this.running) throw new Error("Enable Qcord first.");
         if (this.currentChannel() !== draft.channelId) throw new Error("Open the selected recipient's DM before attaching.");
         const attachments = BdApi.Webpack.getByKeys("addFiles");
@@ -159,8 +235,20 @@ module.exports = class Qcord extends Encapsulation {
         if (!stillAllowed()) throw new Error("Automatic encryption was cancelled. Your draft was kept.");
         if (this.currentChannel() !== draft.channelId) throw new Error("Open the selected recipient's DM before attaching.");
         const file = new File([draft.attachment], `${draft.message_epoch}.qcord`, {type: "application/octet-stream"});
-        await attachments.addFiles({channelId: draft.channelId, draftType: 0, showLargeMessageDialog: false,
+        this.encryptedUploads?.add(file);
+        await attachments.addFiles({channelId: draft.channelId, draftType: channelDraft, showLargeMessageDialog: false,
             files: [{file, platform: 1, isThumbnail: false}]});
+        if (replace.length) {
+            const staged = this.composerUploads(draft.channelId).find(upload => upload.item?.file === file);
+            if (!staged) throw new Error("Qcord could not stage the encrypted file. Your original attachments were kept.");
+            if (!stillAllowed(file) || this.currentChannel() !== draft.channelId) {
+                await this.uploadManager.remove(draft.channelId, staged.id, channelDraft);
+                throw new Error("The composer changed. Your original attachments were kept.");
+            }
+            for (const upload of replace) await this.uploadManager.remove(draft.channelId, upload.id, channelDraft);
+            if (this.composerUploads(draft.channelId).some(upload => replace.some(previous => previous.id === upload.id)))
+                throw new Error("Qcord could not remove all original attachments. Review the composer before sending.");
+        }
         BdApi.UI.showToast("Encrypted attachment ready. Press Send to share it.", {type: "success"});
     }
 
@@ -254,6 +342,10 @@ module.exports = class Qcord extends Encapsulation {
         this.frame = null;
         BdApi.DOM.removeStyle(NAME);
         BdApi.Patcher?.unpatchAll(NAME);
+        if (this.onComposerSend) {
+            document.removeEventListener("keydown", this.onComposerSend, true);
+            document.removeEventListener("click", this.onComposerSend, true);
+        }
         for (const composer of document.querySelectorAll(".qcord-encrypt-enabled")) composer.classList.remove("qcord-encrypt-enabled");
         for (const button of document.querySelectorAll(BUTTON_SELECTOR)) button.remove();
     }
