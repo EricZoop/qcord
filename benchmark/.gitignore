@@ -8,5 +8,4 @@ __pycache__/
 *-ml-dsa-*.png
 *-envelope-sizes.png
 *-post-quantum-timings.png
-*-aes-gcm-timings.png
 *-attachment-sizes.png

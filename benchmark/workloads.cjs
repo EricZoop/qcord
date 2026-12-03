@@ -47,8 +47,9 @@ for (const [scheme, impl] of Object.entries(kem)) {
     });
 }
 
+const signatureMessage = fixture(1024, 19);
 for (const [scheme, impl] of Object.entries(dsa)) {
-    const msg = fixture(1024, 19);
+    const msg = signatureMessage;
     const signatureBytes = impl.lengths.signature;
     const sizes = {nist_category: dsaTrace.parameters(scheme).category, public_key_bytes: impl.lengths.publicKey, signature_bytes: signatureBytes,
         public_key_plus_signature_bytes: impl.lengths.publicKey + signatureBytes};
@@ -103,14 +104,44 @@ register("aes-256-gcm", "decrypt", 200, aesSizes, () => {
     return decrypt;
 });
 
-async function prepareWebCryptoDecryption() {
+async function prepareWebCryptoAes(subtle, operation) {
     const {plaintext, key, associatedData, nonce, sealed} = aesDecryptionInputs();
-    const subtle = globalThis.crypto.subtle;
     const algorithm = {name: "AES-GCM", iv: nonce, additionalData: associatedData, tagLength: 128};
-    const importedKey = await subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+    const importedKey = await subtle.importKey("raw", key, "AES-GCM", false, ["encrypt", "decrypt"]);
+    if (operation === "encrypt") {
+        return () => subtle.encrypt({...algorithm, iv: randomBytes(aesSizes.nonce_bytes)}, importedKey, plaintext);
+    }
     const decrypt = () => subtle.decrypt(algorithm, importedKey, sealed);
     check(equalBytes(new Uint8Array(await decrypt()), plaintext), "Web Crypto AES-GCM failed the setup round trip");
     return decrypt;
+}
+
+async function prepareWebCrypto(id) {
+    const {scheme, operation} = cases[id].meta;
+    const subtle = globalThis.crypto.subtle;
+    if (scheme === "aes-256-gcm") return prepareWebCryptoAes(subtle, operation);
+
+    const algorithm = scheme.toUpperCase();
+    const signature = scheme in dsa;
+    const usages = signature ? ["sign", "verify"] : ["encapsulateBits", "decapsulateBits"];
+    const keygen = () => subtle.generateKey(algorithm, false, usages);
+    const {publicKey, privateKey} = await keygen();
+    if (operation === "keygen") return keygen;
+
+    if (signature) {
+        const sign = () => subtle.sign(algorithm, privateKey, signatureMessage);
+        const signed = await sign();
+        const verify = () => subtle.verify(algorithm, publicKey, signed, signatureMessage);
+        check(await verify(), `${scheme} Web Crypto failed the setup signature check`);
+        return operation === "sign" ? sign : verify;
+    }
+
+    const encapsulate = () => subtle.encapsulateBits(algorithm, publicKey);
+    const {ciphertext, sharedKey} = await encapsulate();
+    const decapsulate = () => subtle.decapsulateBits(algorithm, privateKey, ciphertext);
+    check(equalBytes(new Uint8Array(await decapsulate()), new Uint8Array(sharedKey)),
+          `${scheme} Web Crypto failed the setup round trip`);
+    return operation === "encapsulate" ? encapsulate : decapsulate;
 }
 
 for (const [scheme, arithmetic] of [["ml-kem", kemTrace], ["ml-dsa", dsaTrace]]) {
@@ -156,4 +187,4 @@ function envelopeSizes() {
     return rows;
 }
 
-module.exports = {cases, envelopeSizes, prepareWebCryptoDecryption};
+module.exports = {cases, envelopeSizes, prepareWebCrypto};

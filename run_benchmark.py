@@ -41,7 +41,7 @@ def parse_args():
     parser.add_argument("--pmu", action="store_true", help="Collect optional hardware events when available")
     parser.add_argument("--diagnostics", action="store_true", help="Write a separate CPU and process-memory CSV")
     parser.add_argument("--browser-memory", metavar="CASE", action="append", default=[], help="Add MDN browser memory samples for an exact case, repeatable")
-    parser.add_argument("--browser-timing", action="store_true", help="Compare selected AES-GCM cases in Chromium")
+    parser.add_argument("--browser-timing", action="store_true", help="Measure selected ML-KEM, ML-DSA and AES-GCM cases in Chromium")
     parser.add_argument("--plots", action="store_true", help="Save Matplotlib PNG charts beside the report")
     parser.add_argument("--output", type=Path, default=BENCHMARK / "results.html", help="Report destination (.html or .csv)")
     return parser.parse_args()
@@ -259,18 +259,20 @@ def main():
         print(f"Browser memory {case}: {report['status']}. {report.get('notes') or ''}", flush=True)
     if args.browser_timing:
         for row in rows:
-            if row["scheme"] == "aes-256-gcm":
+            if row["operation"] in COMPARE or row["scheme"] == "aes-256-gcm":
                 iterations = args.batch_size or row["iterations"]
                 report = browser_report(node, row["case"], iterations, args.samples, args.warmup or max(50, iterations))
                 if report["status"] == "ok":
-                    row["browser_ms"] = statistics.median(report["samples"])
                     row["browser_version"] = report["browser_version"]
-                    print(f"{row['case']:36} Chromium {row['browser_ms']:8.4f} ms", flush=True)
+                    if report.get("samples"):
+                        row["browser_ms"] = statistics.median(report["samples"])
+                        print(f"{row['case']:36} Chromium {row['browser_ms']:8.4f} ms", flush=True)
                     if report.get("webcrypto_samples"):
                         row["webcrypto_ms"] = statistics.median(report["webcrypto_samples"])
                         print(f"{row['case']:36} Web Crypto {row['webcrypto_ms']:8.4f} ms", flush=True)
                     elif report.get("webcrypto_note"):
                         row["webcrypto_note"] = report["webcrypto_note"]
+                        print(f"{row['case']:36} Web Crypto unavailable: {row['webcrypto_note']}", flush=True)
                 else:
                     row["browser_note"] = report.get("note") or "Browser timing unavailable"
     sizes = json.loads(subprocess.check_output([node, str(WORKER), "--envelope-sizes"], cwd=ROOT,

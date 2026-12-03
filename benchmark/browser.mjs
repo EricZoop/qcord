@@ -27,36 +27,31 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     const data = await page.evaluate(async ({id, iterations, sampleCount, warmup}) => {
         if (warmup) {
-            const work = globalThis.workloads.cases[id].prepare();
             let last;
-            const batch = count => {
-                for (let i = 0; i < count; i++) last = work();
+            const result = {status: "ok"};
+            const measureBatches = async batch => {
+                await batch(warmup);
+                const samples = [];
+                for (let i = 0; i < sampleCount; i++) {
+                    const start = performance.now();
+                    await batch(iterations);
+                    samples.push((performance.now() - start) / iterations);
+                }
+                return samples;
             };
-            batch(warmup);
-            const samples = [];
-            for (let i = 0; i < sampleCount; i++) {
-                const start = performance.now();
-                batch(iterations);
-                samples.push((performance.now() - start) / iterations);
+            if (id.startsWith("aes-256-gcm.")) {
+                const work = globalThis.workloads.cases[id].prepare();
+                result.samples = await measureBatches(count => {
+                    for (let i = 0; i < count; i++) last = work();
+                });
             }
+            try {
+                const work = await globalThis.workloads.prepareWebCrypto(id);
+                result.webcrypto_samples = await measureBatches(async count => {
+                    for (let i = 0; i < count; i++) last = await work();
+                });
+            } catch (error) { result.webcrypto_note = error.message; }
             globalThis.lastBenchmarkOutput = last;
-            const result = {status: "ok", samples};
-            if (id === "aes-256-gcm.decrypt") {
-                try {
-                    const decrypt = await globalThis.workloads.prepareWebCryptoDecryption();
-                    const nativeBatch = async count => {
-                        for (let i = 0; i < count; i++) last = await decrypt();
-                    };
-                    await nativeBatch(warmup);
-                    result.webcrypto_samples = [];
-                    for (let i = 0; i < sampleCount; i++) {
-                        const start = performance.now();
-                        await nativeBatch(iterations);
-                        result.webcrypto_samples.push((performance.now() - start) / iterations);
-                    }
-                    globalThis.lastBenchmarkOutput = last;
-                } catch (error) { result.webcrypto_note = error.message; }
-            }
             return result;
         }
         if (!isSecureContext || !crossOriginIsolated || !performance.measureUserAgentSpecificMemory) {

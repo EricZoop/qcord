@@ -109,7 +109,7 @@ def aes_table(rows):
             '<p class="note">Noble AES-GCM with prebuilt ML-KEM-768 envelope metadata as associated data. '
             'Encryption includes drawing a fresh nonce and generating the tag. Decryption includes tag verification. '
             'Inputs are prepared in memory before timing.</p>'
-            '<p class="note">The Web Crypto decryption baseline uses Chromium’s built-in AES-GCM with the same payload '
+            '<p class="note">The Web Crypto baseline uses Chromium’s built-in AES-GCM with the same payload '
             'and associated data. The AES key is imported before timing. Each timed call is awaited separately, '
             'so the measurement includes asynchronous API overhead.</p>'
             f'<h3>Browser interpretation</h3><p class="note">{context}</p>'
@@ -180,11 +180,9 @@ def write_html(destination, rows, environment, reference, sizes, plots):
                 'The Zoo’s signature harness times key generation, but its published ML-DSA dataset lists only signing and verification. '
                 'ML-DSA and ML-KEM have different key generation algorithms, so the ML-DSA baseline requires its own measurement.</p>'
                 if signatures or kems else "")
-    keygen_reference = reference["mldsa_keygen_reference"]
-    if any(row.get("boringssl_ms") is not None for row in signature_rows):
-        zoo_note += ('<p class="note">The combined chart uses published BoringSSL medians for ML-DSA key generation. '
-                     'The BoringSSL team reports the median of 15 runs on an Intel Xeon Skylake-SP at 2.0 GHz. '
-                     f'<a href="{escape(keygen_reference["url"], quote=True)}">BoringSSL benchmark results</a>.</p>')
+    if any(row.get("webcrypto_ms") is not None for row in rows):
+        zoo_note += ('<p class="note">The combined chart uses Chromium Web Crypto medians on rows without Zoo data. '
+                     'Each timed call includes asynchronous API overhead.</p>')
     extra = [row for row in rows if row["operation"] not in COMPARE and row["scheme"] != "aes-256-gcm"]
     supplemental = ""
     if extra:
