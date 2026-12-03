@@ -10,6 +10,38 @@ const dismissOnBackdrop = require("./dialog");
 const {parameters} = require("./parameters");
 const {NAME, ACTIVE_SCHEME, BUTTON_SELECTOR} = require("./constants");
 
+const previewTypes = new Map([
+    ["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"],
+    ["gif", "image/gif"], ["webp", "image/webp"], ["avif", "image/avif"],
+    ["mp4", "video/mp4"], ["webm", "video/webm"]
+]);
+
+function DecryptedMedia({name, bytes}) {
+    const {createElement: h, useEffect, useState} = BdApi.React;
+    const type = previewTypes.get(name.split(".").pop().toLowerCase());
+    const [url, setUrl] = useState(null), [failed, setFailed] = useState(false);
+    useEffect(() => {
+        if (!type) return;
+        const preview = URL.createObjectURL(new Blob([bytes], {type}));
+        setUrl(preview);
+        return () => URL.revokeObjectURL(preview);
+    }, [bytes, type]);
+    const download = () => {
+        const href = URL.createObjectURL(new Blob([bytes], {type: "application/octet-stream"}));
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+    };
+    const preview = !type || !url || failed ? null : type.startsWith("image/")
+        ? h("img", {src: url, alt: name, loading: "lazy", onError: () => setFailed(true)})
+        : h("video", {src: url, controls: true, playsInline: true, preload: "metadata",
+            "aria-label": name, onError: () => setFailed(true)});
+    return h("div", {className: "qcord-media"}, preview,
+        h("button", {type: "button", onClick: download}, `Download ${name}`));
+}
+
 module.exports = class Qcord extends Encapsulation {
     start() {
         config.initialize();
@@ -111,15 +143,7 @@ module.exports = class Qcord extends Encapsulation {
     openedContent(result, channelId) {
         const {createElement: h, Fragment} = BdApi.React;
         return h(Fragment, null, this.messageContent(result.text, channelId),
-            result.media?.map(({name, bytes}, index) => h("button", {key: index, type: "button",
-                onClick: () => {
-                    const url = URL.createObjectURL(new Blob([bytes], {type: "application/octet-stream"}));
-                    const link = document.createElement("a");
-                    link.href = url;
-                    link.download = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
-                    link.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                }}, `Download ${name}`)));
+            result.media?.map(({name, bytes}, index) => h(DecryptedMedia, {key: index, name, bytes})));
     }
 
     async stageDraft(draft, stillAllowed = () => true) {

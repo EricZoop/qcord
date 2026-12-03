@@ -77,7 +77,7 @@ Open `benchmark/results.html` for the generated report. Use `--browser-timing` f
 
 ## Attachment format
 
-New `.qcord` uploads use packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. In **4. Write message**, use **Add images or videos** to encrypt media together with the text. Recipients can download the recovered files after opening the message. The packed file can be up to 20 MB, including its headers and cryptographic overhead.
+New `.qcord` uploads use packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. In **4. Write message**, use **Add images or videos** to encrypt media together with the text. After decryption, supported images display inline and MP4 or WebM files have a player. Recipients can also download the original files. The packed file can be up to 20 MB, including its headers and cryptographic overhead.
 
 The draft visualizer shows a JSON representation like the example below. Qcord still opens legacy JSON attachments. Both participants need a build that supports binary attachments for new sends.
 

@@ -205,6 +205,10 @@
 .qcord-message code { color: #fff; background: var(--background-secondary, #2b2d31); }
 .qcord-message a { color: var(--text-link, #a2c5ef); }
 .qcord-message pre { max-width: 100%; overflow-x: auto; }
+.qcord-media { display: grid; justify-items: start; gap: 6px; margin: 8px 0; }
+.qcord-media :is(img, video) { display: block; max-width: min(100%, 480px); max-height: min(50vh, 360px); border-radius: 6px; object-fit: contain; }
+.qcord-media video { background: #000; }
+.qcord-media button { max-width: 100%; overflow-wrap: anywhere; }
 .qcord-download { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 4px; text-decoration: none; color: var(--text-muted, #65abd0); font-size: 15px; }
 .qcord-download svg { width: 18px; height: 18px; fill: currentColor; }
 @media (hover: hover) and (pointer: fine) {
