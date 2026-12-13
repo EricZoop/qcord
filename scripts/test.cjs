@@ -151,9 +151,47 @@ test("exact reviewed file is staged after K is saved; changed contacts, wrong DM
     assert.deepEqual(store.recipients[0].encapsulations[0], {message_epoch: draft.message_epoch, k: Buffer.from(message.keyFromM(draft.trace.m, PQC.createPublicKey(draft.public_encaps).bytes)).toString("base64")});
     assert.equal(staged[0].files[0].file.name, `${draft.message_epoch}.qcord`);
     const peer = await PQC.generateKeyPair(scheme); sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(peer.publicKey)}]);
-    assert.equal(store.recipients[0].encapsulations.length, 0); await assert.rejects(sender.stageDraft(draft), /key changed/);
+    assert.equal(store.recipients[0].encapsulations.length, 1);
+    await assert.rejects(sender.stageDraft(draft), /key changed/);
     await assert.rejects(sender.prepareEncapsulation("300"), /one-to-one/);
     await assert.rejects(sender.saveDraft(await sender.prepareEncapsulation("100")), /Write a message/);
+    const otherScheme = "ml-kem-1024", otherPeer = await PQC.generateKeyPair(otherScheme);
+    sender.saveRecipients("100", [{user_id: "2", public_encaps: raw(otherPeer.publicKey)}], otherScheme);
+    assert.equal((await sender.openFile(draft.attachment, "100", draft.message_epoch)).text, "Attach this");
+    sender.removePartner("100", otherScheme);
+    assert.deepEqual(store.recipients, []);
+    await assert.rejects(sender.openFile(draft.attachment, "100", draft.message_epoch), /Could not decrypt/);
+});
+
+test("manual ML-KEM rekeying preserves sent receipts and moves incoming messages to the replacement key", async () => {
+    const {sender} = await pair();
+    const oldIncomingKey = store.kem_set[scheme].public_encaps;
+    const sent = await sender.prepareEncapsulation("100", scheme, "Sent before rekeying");
+    await sender.saveDraft(sent);
+    const configBefore = structuredClone(store);
+
+    reset();
+    const contact = client(), contactStore = store;
+    contact.saveRecipients("100", [{user_id: "2", public_encaps: oldIncomingKey}]);
+    const earlier = await contact.prepareEncapsulation("100", scheme, "Received before rekeying");
+    store = configBefore;
+    assert.equal((await sender.decapsulateFile(earlier.attachment)).text, "Received before rekeying");
+    const oldPrivate = sender.keyPairs.get(scheme).privateKey.bytes;
+    const before = structuredClone(store);
+    const replacement = await sender.rekeyKem(scheme);
+    assert.notEqual(raw(replacement.publicKey), oldIncomingKey);
+    assert.ok(oldPrivate.every(byte => byte === 0));
+    assert.deepEqual({...store, kem_set: {...store.kem_set, [scheme]: before.kem_set[scheme]}}, before);
+    assert.ok(configSchema(store), JSON.stringify(configSchema.errors));
+    assert.equal((await sender.openFile(sent.attachment, "100", sent.message_epoch)).text, "Sent before rekeying");
+    await assert.rejects(sender.decapsulateFile(earlier.attachment), /Could not decrypt/);
+
+    store = contactStore;
+    contact.saveRecipients("100", [{user_id: "2", public_encaps: raw(replacement.publicKey)}]);
+    const later = await contact.prepareEncapsulation("100", scheme, "Received after rekeying");
+    store = configBefore;
+    assert.ok(fileSchema(later.packet), JSON.stringify(fileSchema.errors));
+    assert.equal((await client().decapsulateFile(later.attachment)).text, "Received after rekeying");
 });
 
 test("binary attachments round-trip media through Discord staging and both key paths", async () => {

@@ -24,6 +24,11 @@ try {
     assert.equal(await verified.locator(".qcord-signature").count(), 0);
     const check = verified.getByRole("button", {name: "Check Signature Challenge: signature verified", exact: true});
     assert.equal(await check.locator("path").getAttribute("d"), "M20 6 9 17l-5-5");
+    await page.evaluate(() => document.documentElement.classList.add("theme-light"));
+    assert.equal(await check.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(215, 239, 224)");
+    assert.equal(await check.locator("path").evaluate(el => getComputedStyle(el).stroke), "rgb(16, 76, 50)");
+    assert.equal(await check.locator("path").evaluate(el => getComputedStyle(el).strokeWidth), "2.8px");
+    await page.evaluate(() => document.documentElement.classList.remove("theme-light"));
     await check.click(); await viewer.waitFor();
     await viewer.getByLabel("Saved public signature key", {exact: true}).waitFor();
     assert.equal(await viewer.getByRole("link", {name: "Download .qcord"}).count(), 1);

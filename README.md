@@ -35,6 +35,8 @@ npm run test:signatures:ui
 
 Install the generated `qcord.plugin.js` in BetterDiscord’s Plugins folder and enable Qcord.
 
+To manually rekey, open **Your keys**, select the ML-KEM level you want to rotate, and choose **Rekey ML-KEM**. Share the new public key with your contacts and compare fingerprints over a trusted channel before they use it. Older incoming messages encrypted to the retired key require the old private key. Saved receipts still open sent messages after either side changes its ML-KEM key. Deleting a contact removes that contact’s receipts.
+
 Run `npm run preview:ui` and open the printed URL to try Qcord with disposable keys in a local browser. Press Ctrl+C to stop the preview.
 
 ## Reproduce the paper results

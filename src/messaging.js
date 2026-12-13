@@ -61,6 +61,26 @@ module.exports = class Encapsulation {
         finally { if (this.keyTasks.get(scheme) === task) this.keyTasks.delete(scheme); }
     }
 
+    async rekeyKem(scheme = config.load("active_kem")) {
+        const session = this.session;
+        const previous = await this.generateKeys(scheme);
+        this.checkSession(session);
+        const keys = {scheme, ...await PQC.generateKeyPair(scheme)};
+        try {
+            this.checkSession(session);
+            if (this.keyPairs.get(scheme) !== previous) throw new Error("This ML-KEM key already changed.");
+            config.saveKeyPair("kem_set", scheme, {public_encaps: raw(keys.publicKey), private_decaps: raw(keys.privateKey)});
+        } catch (error) {
+            keys.privateKey.bytes.fill(0);
+            throw error;
+        }
+        this.keyPairs.set(scheme, keys);
+        previous.privateKey.bytes.fill(0);
+        this.attachments?.clear();
+        this.scheduleMount?.();
+        return keys;
+    }
+
     async applyKeyModes(kemScheme, signatureScheme) {
         const session = this.session;
         const keys = await Promise.all([this.generateKeys(kemScheme), this.generateSignatureKeys(signatureScheme)]);
@@ -110,12 +130,11 @@ module.exports = class Encapsulation {
         if (user_id !== partner.userId) throw new Error("The user ID must match this DM's recipient.");
         const key = PQC.createPublicKey(public_encaps);
         if (key.asymmetricKeyType !== scheme) throw new Error("The key does not match the selected ML-KEM parameter set.");
-        const encoded = raw(key);
-        const previous = this.getRecipients(channelId, scheme)[0];
-        const entry = {channel_id: channelId, user_id, public_encaps: encoded, public_signature: public_signature.trim() ? PQC.readSignatureKey(public_signature).encoded : "",
-            encapsulations: previous?.public_encaps === encoded ? previous.encapsulations : []};
         const saved = config.load("recipients") || [];
         const index = saved.findIndex(row => row.channel_id === channelId);
+        const previous = saved[index];
+        const entry = {channel_id: channelId, user_id, public_encaps: raw(key), public_signature: public_signature.trim() ? PQC.readSignatureKey(public_signature).encoded : "",
+            encapsulations: previous?.user_id === user_id ? previous.encapsulations || [] : []};
         if (index >= 0) saved[index] = entry;
         else saved.push(entry);
         config.save("recipients", saved);
@@ -216,6 +235,7 @@ module.exports = class Encapsulation {
         const sharedKey = await PQC.decapsulate(keys.privateKey, ciphertext);
         try {
             this.checkSession(session);
+            if (this.keyPairs.get(scheme) !== keys) throw new Error("The ML-KEM key changed. Try decrypting again.");
             // No validity flag: ML-KEM implicitly rejects invalid ciphertexts by returning a fallback key.
             return {scheme, key: sharedKey.toString("hex"), ...message.openPayload(file, sharedKey)};
         } finally { sharedKey.fill(0); }

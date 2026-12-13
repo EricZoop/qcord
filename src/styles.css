@@ -194,8 +194,13 @@
 .qcord-button:hover { color: #fff; }
 .qcord-button.qcord-decrypt-enabled { color: #fff; background: #286a91; box-shadow: inset 0 0 0 1px #65abd085, 0 0 9px #488faf35; }
 .qcord-button:focus-visible { outline: 2px solid #488faf; outline-offset: 2px; }
-[class*="channelTextArea"].qcord-encrypt-enabled { border-radius: 9px; background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); box-shadow: inset 0 0 0 1px #488faf60; outline: 1px solid #488faf; outline-offset: -1px; }
-[class*="channelTextArea"].qcord-encrypt-enabled [class*="scrollableContainer_"] { background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); }
+[class*="channelTextArea"].qcord-encrypt-enabled {
+    --qc-composer-surface: #233746;
+    border-radius: 9px; background: var(--qc-composer-surface);
+    box-shadow: inset 0 0 0 1px #488faf60; outline: 1px solid #488faf; outline-offset: -1px;
+}
+.theme-light [class*="channelTextArea"].qcord-encrypt-enabled { --qc-composer-surface: #e5f0f8; }
+[class*="channelTextArea"].qcord-encrypt-enabled [class*="scrollableContainer_"] { background: var(--qc-composer-surface); }
 .qcord-file-hidden, .qcord-empty-content { display: none !important; }
 .qcord-inline-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 0; min-width: 0; }
 .qcord-decrypted {
@@ -305,7 +310,10 @@
 .qcord-download[data-status="failed"] { color: #f1a5ac; }
 .theme-light .qcord-decrypted[data-signature="failed"] { background: #fff0f1; border-color: #cb6873; }
 .theme-light .qcord-download { color: #21658c; }
-.theme-light .qcord-download[data-status="verified"] { color: #22694f; }
+.theme-light .qcord-download[data-status="verified"] {
+    color: #104c32; background: #d7efe0; box-shadow: inset 0 0 0 1px #87b9a2;
+}
+.theme-light .qcord-download[data-status="verified"] svg { stroke-width: 2.8; }
 .theme-light .qcord-download[data-status="failed"] { color: #9d293b; }
 .qc-verification-result { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 7px; background: #17506a60; }
 .qc-verification-result[data-status="failed"] { background: #a9364330; color: #f1a5ac; border-color: #d45966; }

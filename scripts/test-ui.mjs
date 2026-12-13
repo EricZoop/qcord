@@ -518,6 +518,20 @@ try {
     assert.equal(await page.locator(".qcord-decrypted").count(),0,"Reset clears old plaintext and discards pending decryptions");
     await composer.getByRole("button", {name: "Your keys", exact: true}).click();
     assert.equal(await keysPanel.getByLabel("Public encapsulation key",{exact:true}).inputValue(), afterReset);
+    const rekey = keysPanel.getByRole("button", {name: "Rekey ML-KEM", exact: true});
+    const rekeyWarning = keysPanel.getByRole("alertdialog", {name: "Confirm ML-KEM rekeying", exact: true});
+    const signingKey = await keysPanel.getByLabel("Public signature key", {exact: true}).inputValue();
+    await rekey.click();
+    await rekeyWarning.getByText(/Older incoming messages/).waitFor();
+    await rekeyWarning.getByRole("button", {name: "Cancel", exact: true}).click();
+    assert.equal(await keysPanel.getByLabel("Public encapsulation key", {exact: true}).inputValue(), afterReset);
+    await rekey.click();
+    await rekeyWarning.getByRole("button", {name: "Replace ML-KEM key", exact: true}).click();
+    await keysPanel.getByText("New public key ready to share.", {exact: true}).waitFor();
+    const replacementKey = await keysPanel.getByLabel("Public encapsulation key", {exact: true}).inputValue();
+    assert.notEqual(replacementKey, afterReset);
+    assert.equal(replacementKey, await page.evaluate(() => window.qcordTest.data.kem_set["ml-kem-768"].public_encaps));
+    assert.equal(await keysPanel.getByLabel("Public signature key", {exact: true}).inputValue(), signingKey);
     await keysPanel.getByRole("button", {name: "Go Back", exact: true}).click();
     await page.evaluate(() => window.qcordTest.actions.sendMessage("100", {content: "Ordinary Discord text"}));
     assert.equal(await page.evaluate(() => window.qcordTest.state.sent.length), 1);
@@ -531,7 +545,14 @@ try {
     assert.equal(await page.locator(".channelTextArea_fixture.qcord-encrypt-enabled").count(),1);
     assert.equal(await page.locator(".channelTextArea_fixture").evaluate(el=>getComputedStyle(el).outlineWidth),"1px");
     assert.notEqual(await page.locator(".channelTextArea_fixture").evaluate(el=>getComputedStyle(el).boxShadow),"none");
-    assert.match(await page.locator(".channelTextArea_fixture").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    const composerSurface = () => page.locator(".channelTextArea_fixture").evaluate(el => {
+        const {backgroundColor, backgroundImage} = getComputedStyle(el);
+        return {backgroundColor, backgroundImage};
+    });
+    assert.deepEqual(await composerSurface(), {backgroundColor: "rgb(35, 55, 70)", backgroundImage: "none"});
+    await page.evaluate(() => document.documentElement.classList.add("theme-light"));
+    assert.deepEqual(await composerSurface(), {backgroundColor: "rgb(229, 240, 248)", backgroundImage: "none"});
+    await page.evaluate(() => document.documentElement.classList.remove("theme-light"));
     await page.locator(".channelTextArea_fixture").screenshot({path:".tools/ui/14-brighter-composer.png"});
     await composer.getByRole("switch",{name:"Auto decrypt",exact:true}).click();await idle();
     assert.equal(await page.locator(".qcord-button.qcord-decrypt-enabled").count(),0);

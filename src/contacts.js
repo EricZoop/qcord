@@ -34,7 +34,7 @@ module.exports = function createContacts(R, ui) {
         const [rows, setRows] = R.useState(() => plugin.getSavedPartners()), [selected, setSelected] = R.useState(channel || plugin.currentChannel());
         const [keyText, setKeyText] = R.useState("");
         const [signatureRevealed, setSignatureRevealed] = R.useState(false);
-        const [revealed, setRevealed] = R.useState(false), [confirmReset, setConfirmReset] = R.useState(false);
+        const [revealed, setRevealed] = R.useState(false), [confirmation, setConfirmation] = R.useState(null);
         const [busy, setBusy] = R.useState(false), [error, setError] = R.useState(""), [notice, setNotice] = R.useState("");
         const [copied, setCopied] = R.useState({});
         const copyTimers = R.useRef({});
@@ -139,7 +139,7 @@ module.exports = function createContacts(R, ui) {
                     h("div", {className: "qc-public-keys qc-key-toolbar"},
                         h("div", {className: "qc-key-mode"}, button(keyParams.label, () => {
                             setRevealed(false); setError(""); setNotice(""); setLevel(current => nextMode(kemSchemes, current));
-                        }, {className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy})),
+                        }, {className: "qc-action", "aria-label": "Cycle KEM security level", title: "Cycle ML-KEM modes", disabled: busy || Boolean(confirmation)})),
                         h("div", {className: "qc-key-mode"}, button(sigParams.label, () => {
                             setSignatureRevealed(false); setError(""); setNotice(""); setSignatureLevel(current => nextMode(DSA.schemes, current));
                         }, {className: "qc-action", "aria-label": "Cycle signature security level", title: "Cycle ML-DSA modes", disabled: busy}))),
@@ -150,7 +150,7 @@ module.exports = function createContacts(R, ui) {
                     h("div", {className: "qc-key-field"},
                         h("div", {className: "qc-label-row"}, h("h3", null, "Public signature key"), copyButton("pk", () => ownSignature.public_signature, {disabled: !ownSignature || busy})),
                         h("textarea", {"aria-label": "Public signature key", readOnly: true, rows: 3, value: ownSignature?.public_signature || "Generating signature key…"}))),
-                    !confirmReset && h("div", {className: "qc-row qc-key-pair-actions"},
+                    !confirmation && h("div", {className: "qc-row qc-key-pair-actions"},
                         copyFingerprint("own", () => fingerprint(ownKeys.publicKey.bytes, ownSignature.public_signature), !ownKeys || !ownSignature),
                         button(saveLabel(), () => run(async () => {
                             await plugin.applyKeyModes(level, signatureLevel);
@@ -189,10 +189,23 @@ module.exports = function createContacts(R, ui) {
                                 h("li", null, p("Build A from ρ and sample the small secret vectors s₁ and s₂ from ρ′. Compute t and split each coefficient into a high part t₁ and a low part t₀."),
                                     formula("t = As₁ + s₂ = t₁ · 2ᵈ + t₀"), p("Here d = 13 is the number of low bits.")),
                                 h("li", null, p("Share ρ and t₁ as the verification key. The private signing key keeps s₁, s₂ and t₀, along with ρ, a secret seed K for signing, and the public key hash tr."))))),
-                    h("div", {className: "qc-reset-area qc-key-footer"}, confirmReset ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset"},
+                    h("div", {className: "qc-reset-area qc-key-footer"}, confirmation === "reset" ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm config reset"},
                         h("strong", null, "Reset keys and clear config?"), p("This removes your current key, contacts, and saved message keys. Old messages need your old backup. A new public key will be generated."),
-                        h("div", {className: "qc-row"}, button("Cancel", () => setConfirmReset(false), {disabled: busy}), button(clearLabel("Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
-                        button(clearLabel("Clear config"), () => setConfirmReset(true), {className: "qc-danger", disabled: busy}))),
+                        h("div", {className: "qc-row"}, button("Cancel", () => setConfirmation(null), {disabled: busy}), button(clearLabel("Reset keys"), () => run(() => plugin.clearConfig()), {className: "qc-danger", disabled: busy}))) :
+                        confirmation === "rekey" ? h("div", {className: "qc-reset-confirm", role: "alertdialog", "aria-label": "Confirm ML-KEM rekeying"},
+                            h("strong", null, `Replace your ${keyParams.label} key pair?`),
+                            p("Older incoming messages encrypted to this key will need a backup of the old private key. Share the new public key and verify its fingerprint with your contacts before they send again."),
+                            h("div", {className: "qc-row"},
+                                button("Cancel", () => setConfirmation(null), {disabled: busy}),
+                                button("Replace ML-KEM key", () => run(async () => {
+                                    const keys = await plugin.rekeyKem(level);
+                                    if (!alive.current) return;
+                                    setKemKeys(keys); setRevealed(false); setConfirmation(null);
+                                    setNotice("New public key ready to share.");
+                                }), {className: "qc-danger", disabled: busy}))) :
+                            h(R.Fragment, null,
+                                button("Rekey ML-KEM", () => { setRevealed(false); setConfirmation("rekey"); }, {className: "qc-action", disabled: !ownKeys || busy}),
+                                button(clearLabel("Clear config"), () => setConfirmation("reset"), {className: "qc-danger", disabled: busy})))),
                 (error || notice || busy) && h("div", {className: "qc-feedback"}, h("div", {role: "alert", className: "qc-error"}, error), h("div", {role: "status"}, busy ? "Working…" : notice))));
     };
 };
