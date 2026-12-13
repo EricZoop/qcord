@@ -198,13 +198,21 @@
 [class*="channelTextArea"].qcord-encrypt-enabled [class*="scrollableContainer_"] { background-image: linear-gradient(110deg, #26394455, #286a9135 55%, #488faf45); }
 .qcord-file-hidden, .qcord-empty-content { display: none !important; }
 .qcord-inline-messages { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 0; min-width: 0; }
-.qcord-decrypted { position: relative; width: fit-content; max-width: 100%; min-width: 0; padding: 9px 34px 9px 12px; border: 1px solid #65abd028; border-radius: 8px; background: #488faf10; }
+.qcord-decrypted {
+    --qc-chat-text: var(--text-default, var(--text-normal, var(--text-primary, var(--qc-chat-fallback, #fff))));
+    position: relative; width: fit-content; max-width: 100%; min-width: 0;
+    padding: 9px 34px 9px 12px; border: 1px solid #65abd028; border-radius: 8px; background: #488faf10;
+}
+.theme-light .qcord-decrypted { --qc-chat-fallback: #243447; background: #edf5fa; border-color: #bed7e7; }
 .qcord-decrypted:has(.qcord-media) { box-sizing: border-box; padding: 6px 33px 6px 6px; }
 .qcord-message { --text-normal: #fff; --text-primary: #fff; --header-primary: #fff; color: #fff !important; font-family: "Qcord Inter", Inter, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qcord-decrypted .qcord-message { --text-normal: var(--qc-chat-text); --text-primary: var(--qc-chat-text); --header-primary: var(--qc-chat-text); color: var(--qc-chat-text) !important; }
 .qcord-message > :first-child { margin-top: 0; }
 .qcord-message > :last-child { margin-bottom: 0; }
-.qcord-message code { color: #fff; background: var(--background-secondary, #2b2d31); }
+.qcord-message code { color: inherit; background: var(--background-secondary, #2b2d31); }
 .qcord-message a { color: var(--text-link, #a2c5ef); }
+.theme-light .qcord-decrypted .qcord-message code { background: var(--background-secondary, #dfeaf3); }
+.theme-light .qcord-decrypted .qcord-message a { color: var(--text-link, #155680); }
 .qcord-message pre { max-width: 100%; overflow-x: auto; }
 .qcord-media { width: fit-content; max-width: 100%; }
 .qcord-media-caption + .qcord-media, .qcord-media + .qcord-media { margin-top: 6px; }
@@ -229,6 +237,7 @@
     .qc-panel .qc-fingerprint:hover:not(:disabled) { background: #2b6a6d; }
     .qc-panel .qc-danger:hover:not(:disabled) { background: #b53f4d; }
     .qcord-download:hover { background: #ffffff0b; color: #dee8ee; }
+    .theme-light .qcord-download:hover { background: #21658c12; }
 }
 @media (max-height: 780px) and (min-width: 901px) {
     .qc-panel { padding: 18px; gap: 13px; }
@@ -294,6 +303,10 @@
 .qcord-download svg[stroke] { fill: none; }
 .qcord-download[data-status="verified"] { color: #86c6b0; }
 .qcord-download[data-status="failed"] { color: #f1a5ac; }
+.theme-light .qcord-decrypted[data-signature="failed"] { background: #fff0f1; border-color: #cb6873; }
+.theme-light .qcord-download { color: #21658c; }
+.theme-light .qcord-download[data-status="verified"] { color: #22694f; }
+.theme-light .qcord-download[data-status="failed"] { color: #9d293b; }
 .qc-verification-result { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--qc-line); border-radius: 7px; background: #17506a60; }
 .qc-verification-result[data-status="failed"] { background: #a9364330; color: #f1a5ac; border-color: #d45966; }
 .qc-verification-rows > button[aria-pressed="true"] { background: #17506a; }

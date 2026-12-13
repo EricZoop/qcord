@@ -1,4 +1,7 @@
-﻿# Qcord
+﻿<h1 style="display: flex; align-items: center; gap: 10px;">
+  <img src="demo/qcord-icon.svg" alt="" height="32">
+  Qcord v3.0.0
+</h1>
 
 Bring Post-Quantum Cryptography to Discord with Qcord! A [BetterDiscord](https://betterdiscord.app/) extension  for encrypted one-to-one messages. Built on NIST post-quantum standards, Qcord uses ML-KEM to establish shared secrets, AES-256-GCM to encrypt message text, and ML-DSA to sign the encrypted envelope. Qcord makes ongoing chats seamless and saves contacts and key pairings locally.
 
@@ -11,7 +14,7 @@ Bring Post-Quantum Cryptography to Discord with Qcord! A [BetterDiscord](https:/
 Install Node.js 20.19.0 or later, Python 3.10 or later, and a current version of Microsoft Edge or Google Chrome. Run these setup commands in PowerShell.
 
 ```powershell
-git clone https://github.com/EricZoop/qcord
+git clone https://github.com/EricZoop/qcord.git
 cd qcord
 
 node --version
@@ -54,6 +57,65 @@ Open `benchmark/results.html` to see the comparison tables and host information.
 
 OpenAI Codex, primarily using GPT-6.2 Astra and GPT-6.2 Sol, assisted with Qcord’s implementation.
 
+## Attachment format
+
+Uses packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. Encrypt attachments together with the text. The draft estimates the packed upload size. 
+
+The draft visualizer shows a JSON representation like the example below.
+
+```jsonc
+{
+  "qcord_version": 3,
+  "kem": { // ML-KEM ciphertext
+    "u": [[0]],
+    "v": [0]
+  },
+  "encrypted_message": { // AES-GCM encrypted payload
+    "nonce_base64": "...",
+    "ciphertext_base64": "...",
+    "authentication_tag_base64": "..."
+  },
+  "signature_sigma": { // ML-DSA envelope signature
+    "c_tilde": "...",
+    "z": [[0]],
+    "h": [[]]
+  }
+}
+```
+
+[File format and schemas](schemas/README.md) · [Example attachment](schemas/example.qcord)
+
+## Local config format
+
+`qcord.config.json` holds the active modes, settings, local key pairs, and saved contacts. This abbreviated example shows one key pair per algorithm with placeholder values.
+
+```jsonc
+{
+  "qcord_version": 3,
+  "active_kem": "ml-kem-768",
+  "active_dsa": "ml-dsa-65",
+  "auto_encrypt": false,
+  "auto_decrypt": true,
+  "auto_verify": false,
+  "save_receipts": true, // Save keys to reopen sent messages
+  "kem_set": { // Local ML-KEM key pairs
+    "ml-kem-768": {
+      "public_encaps": "...",
+      "private_decaps": "..."
+    }
+  },
+  "dsa_set": { // Local ML-DSA key pairs
+    "ml-dsa-65": {
+      "public_signature": "...",
+      "private_signature": "..."
+    }
+  },
+  "recipients": [] // Saved contacts and their public keys
+}
+```
+
+[Example sender config](schemas/example.qcord.config.json) · [Example recipient config](schemas/example.recipient.config.json)
+
 ## Parameter sets
 
 ### ML-KEM **[NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)**
@@ -74,63 +136,4 @@ OpenAI Codex, primarily using GPT-6.2 Astra and GPT-6.2 Sol, assisted with Qcord
 | ML-DSA-65 (default) | 3 | 6 | 5 | 256 | 8,380,417 |
 | ML-DSA-87 | 5 | 8 | 7 | 256 | 8,380,417 |
 
-`ℓ` is also the number of response polynomials in signature field `z`. The sender selects an ML-DSA mode independently of the recipient’s ML-KEM mode.
-
-## Attachment format
-
-Uses packed binary with the ML-KEM ciphertext, ML-DSA signature, and AES-256-GCM nonce, tag, and ciphertext. Encrypt attachments together with the text. The draft estimates the packed upload size. 
-
-The draft visualizer shows a JSON representation like the example below.
-
-```json
-{
-  "qcord_version": 3,
-  "kem": {
-    "u": [[0]],
-    "v": [0]
-  },
-  "encrypted_message": {
-    "nonce_base64": "...",
-    "ciphertext_base64": "...",
-    "authentication_tag_base64": "..."
-  },
-  "signature_sigma": {
-    "c_tilde": "...",
-    "z": [[0]],
-    "h": [[]]
-  }
-}
-```
-
-[File format and schemas](schemas/README.md) · [Example attachment](schemas/example.qcord)
-
-## Local config format
-
-`qcord.config.json` holds the active modes, settings, local key pairs, and saved contacts. This abbreviated example shows one key pair per algorithm with placeholder values.
-
-```json
-{
-  "qcord_version": 3,
-  "active_kem": "ml-kem-768",
-  "active_dsa": "ml-dsa-65",
-  "auto_encrypt": false,
-  "auto_decrypt": true,
-  "auto_verify": false,
-  "save_receipts": true,
-  "kem_set": {
-    "ml-kem-768": {
-      "public_encaps": "...",
-      "private_decaps": "..."
-    }
-  },
-  "dsa_set": {
-    "ml-dsa-65": {
-      "public_signature": "...",
-      "private_signature": "..."
-    }
-  },
-  "recipients": []
-}
-```
-
-[Example sender config](schemas/example.qcord.config.json) · [Example recipient config](schemas/example.recipient.config.json)
+`ℓ` is also the number of response polynomials in signature field `z`. The sender selects an ML-DSA mode independently of the recipient’s ML-KEM mode.s

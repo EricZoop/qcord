@@ -317,6 +317,16 @@ try {
     assert.equal(await senderAuto.getAttribute('data-signature'), 'unchecked');
     assert.equal(await senderAuto.locator(".qcord-message").evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
     assert.equal(await senderAuto.locator("code").evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
+    await page.evaluate(() => document.documentElement.classList.add("theme-light"));
+    assert.equal(await senderAuto.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(237, 245, 250)");
+    assert.equal(await senderAuto.locator(".qcord-message").evaluate(el => getComputedStyle(el).color), "rgb(36, 52, 71)");
+    await page.evaluate(() => document.documentElement.style.setProperty("--text-default", "#30343b"));
+    assert.equal(await senderAuto.locator("code").evaluate(el => getComputedStyle(el).color), "rgb(48, 52, 59)");
+    await page.evaluate(() => {
+        document.documentElement.classList.remove("theme-light");
+        document.documentElement.style.removeProperty("--text-default");
+    });
+    assert.equal(await senderAuto.locator(".qcord-message").evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
     assert.equal(await senderAuto.locator("img").count(),0,"Decrypted HTML stays inert text");
     assert.equal(await senderAuto.locator("button").count(),1,"One existing corner control opens verification");
     assert.equal(await senderAuto.locator(".qcord-download svg path").getAttribute("d"),await page.locator(".qcord-button svg path").getAttribute("d"),"The file download uses the user's Qcord logo");

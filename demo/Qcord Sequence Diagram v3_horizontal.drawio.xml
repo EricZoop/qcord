@@ -1,258 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="app.diagrams.net">
   <diagram name="Qcord Sequence" id="gy0KJdClrc2bzUuchykI">
-    <mxGraphModel dx="2264" dy="1229" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2240" pageHeight="1260" math="0" shadow="0">
+    <mxGraphModel dx="2438" dy="1547" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2240" pageHeight="1260" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="FJvs8wySCay1rzCRFnpf-331" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-1" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="212" y="81" as="sourcePoint" />
-            <mxPoint x="212" y="1170" as="targetPoint" />
+            <mxPoint x="406.4285714285711" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="406.4285714285711" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-331-continuation" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-2" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1326" y="81" as="sourcePoint" />
-            <mxPoint x="1326" y="1170" as="targetPoint" />
+            <mxPoint x="1520.428571428571" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="1520.428571428571" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-332" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-3" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="524" y="81" as="sourcePoint" />
-            <mxPoint x="524" y="1170" as="targetPoint" />
+            <mxPoint x="718.4285714285711" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="718.4285714285711" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-332-continuation" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-4" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1638" y="81" as="sourcePoint" />
-            <mxPoint x="1638" y="1170" as="targetPoint" />
+            <mxPoint x="1832.428571428571" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="1832.428571428571" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-333" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-5" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="836" y="81" as="sourcePoint" />
-            <mxPoint x="836" y="1170" as="targetPoint" />
+            <mxPoint x="1030.428571428571" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="1030.428571428571" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-333-continuation" edge="1" parent="1" style="endArrow=none;strokeColor=#8296A3;strokeWidth=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-6" edge="1" parent="1" style="endArrow=none;strokeColor=#37393D;strokeWidth=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1950" y="81" as="sourcePoint" />
-            <mxPoint x="1950" y="1170" as="targetPoint" />
+            <mxPoint x="2144.428571428571" y="775.4285714285711" as="sourcePoint" />
+            <mxPoint x="2144.428571428571" y="1864.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-334" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="132" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-7" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="326.4285714285711" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-334-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1246" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-8" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="1440.428571428571" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-335" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="132" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-9" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="326.4285714285711" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-335-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1246" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-10" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Alice&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="1440.428571428571" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-336" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="444" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-11" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="638.4285714285711" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-336-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1558" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-12" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="1752.428571428571" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-337" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="444" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-13" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="638.4285714285711" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-337-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1558" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-14" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Discord DM&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="1752.428571428571" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-338" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="756" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-15" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="950.4285714285711" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-338-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1870" y="35" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-16" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="2064.428571428571" y="729.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-339" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="756" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-17" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="950.4285714285711" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-339-continuation" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
-          <mxGeometry height="46" width="160" x="1870" y="1170" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-18" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#4F60FF;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Bob&lt;/b&gt;" vertex="1">
+          <mxGeometry height="46" width="160" x="2064.428571428571" y="1864.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-340" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#3E2D10;fillColor=#FAEDC8;strokeColor=#B18A39;strokeWidth=1.25;" value="&lt;b&gt;Alice and Bob each generate their own key pairs&lt;/b&gt;&lt;br&gt;ML-KEM (seeds d, z) → t̂ = Â ∘ ŝ + ê&lt;br&gt;Outputs public_encaps and private_decaps&lt;br&gt;ML-DSA (seed ξ) → t = As₁ + s₂&lt;br&gt;Outputs public_signature and private_signature" vertex="1">
-          <mxGeometry height="120" width="720" x="164" y="110" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-19" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#faf4ed;strokeColor=#b45622;strokeWidth=1.25;" value="&lt;b&gt;Alice and Bob each generate their own key pairs&lt;/b&gt;&lt;br&gt;ML-KEM (seeds d, z) → t̂ = Â ∘ ŝ + ê&lt;br&gt;Outputs public_encaps and private_decaps&lt;br&gt;ML-DSA (seed ξ) → t = As₁ + s₂&lt;br&gt;Outputs public_signature and private_signature" vertex="1">
+          <mxGeometry height="120" width="720" x="358.4285714285711" y="804.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-341" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-20" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="212" y="281" as="sourcePoint" />
-            <mxPoint x="836" y="281" as="targetPoint" />
+            <mxPoint x="406.4285714285711" y="975.4285714285711" as="sourcePoint" />
+            <mxPoint x="1030.428571428571" y="975.4285714285711" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-342" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Share Alice&#39;s public keys" vertex="1">
-          <mxGeometry height="23" width="586" x="231" y="254" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-21" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Share Alice&#39;s public keys" vertex="1">
+          <mxGeometry height="23" width="586" x="425.4285714285711" y="948.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-343" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="1" vertex="1">
-          <mxGeometry height="22" width="22" x="201" y="270" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-22" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="1" vertex="1">
+          <mxGeometry height="22" width="22" x="395.4285714285711" y="964.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-344" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-23" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="836" y="326" as="sourcePoint" />
-            <mxPoint x="212" y="326" as="targetPoint" />
+            <mxPoint x="1030.428571428571" y="1020.4285714285711" as="sourcePoint" />
+            <mxPoint x="406.4285714285711" y="1020.4285714285711" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-345" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Share Bob&#39;s public keys" vertex="1">
-          <mxGeometry height="23" width="586" x="231" y="299" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-24" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Share Bob&#39;s public keys" vertex="1">
+          <mxGeometry height="23" width="586" x="425.4285714285711" y="993.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-346" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="2" vertex="1">
-          <mxGeometry height="22" width="22" x="825" y="315" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-25" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="2" vertex="1">
+          <mxGeometry height="22" width="22" x="1019.4285714285711" y="1009.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-347" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#233943;fillColor=#F2F6F8;strokeColor=#96AFBC;strokeWidth=1.25;" value="Each saves the other&#39;s public keys in their Contacts directory (qcord.config.json)" vertex="1">
-          <mxGeometry height="52" width="720" x="164" y="346" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-26" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#f5f8fb;strokeColor=#bccbd7;strokeWidth=1.25;" value="Each saves the other&#39;s public keys in their Contacts directory (qcord.config.json)" vertex="1">
+          <mxGeometry height="52" width="720" x="358.4285714285711" y="1040.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-348" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#829AA8;dashed=1;dashPattern=4 4;" value="" vertex="1">
-          <mxGeometry height="212" width="768" x="140" y="414" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-27" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#718194;dashed=1;dashPattern=4 4;" value="" vertex="1">
+          <mxGeometry height="212" width="768" x="334.4285714285711" y="1108.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-349" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;&lt;u&gt;Optional&lt;/u&gt; Compare fingerprints on a separate trusted channel&lt;/b&gt;" vertex="1">
-          <mxGeometry height="24" width="540" x="254" y="422" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-28" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;&lt;u&gt;Optional&lt;/u&gt; Compare fingerprints on a separate trusted channel&lt;/b&gt;" vertex="1">
+          <mxGeometry height="24" width="540" x="448.4285714285711" y="1116.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-350" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#2b6a6d;strokeColor=#2b6a6d;strokeWidth=1.25;" value="&lt;b&gt;Fingerprint&lt;/b&gt;&lt;br&gt;SHA3-256(public_encaps ∥ public_signature)" vertex="1">
-          <mxGeometry height="64" width="400" x="324" y="452" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-29" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#2b6a6d;strokeColor=#2b6a6d;strokeWidth=1.25;" value="&lt;b&gt;Fingerprint&lt;/b&gt;&lt;br&gt;SHA3-256(public_encaps ∥ public_signature)" vertex="1">
+          <mxGeometry height="64" width="400" x="518.4285714285711" y="1146.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-351" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;dashed=1;dashPattern=4 4;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-30" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;dashed=1;dashPattern=4 4;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="212" y="559" as="sourcePoint" />
-            <mxPoint x="836" y="559" as="targetPoint" />
+            <mxPoint x="406.4285714285711" y="1253.428571428571" as="sourcePoint" />
+            <mxPoint x="1030.428571428571" y="1253.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-352" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Read Alice&#39;s fingerprint for Bob to compare" vertex="1">
-          <mxGeometry height="23" width="586" x="231" y="532" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-31" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Read Alice&#39;s fingerprint for Bob to compare" vertex="1">
+          <mxGeometry height="23" width="586" x="425.4285714285711" y="1226.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-353" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="3" vertex="1">
-          <mxGeometry height="22" width="22" x="201" y="548" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-32" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="3" vertex="1">
+          <mxGeometry height="22" width="22" x="395.4285714285711" y="1242.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-354" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;dashed=1;dashPattern=4 4;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-33" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;dashed=1;dashPattern=4 4;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="836" y="601" as="sourcePoint" />
-            <mxPoint x="212" y="601" as="targetPoint" />
+            <mxPoint x="1030.428571428571" y="1295.428571428571" as="sourcePoint" />
+            <mxPoint x="406.4285714285711" y="1295.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-355" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Read Bob&#39;s fingerprint for Alice to compare" vertex="1">
-          <mxGeometry height="23" width="586" x="231" y="574" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-34" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Read Bob&#39;s fingerprint for Alice to compare" vertex="1">
+          <mxGeometry height="23" width="586" x="425.4285714285711" y="1268.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-356" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="4" vertex="1">
-          <mxGeometry height="22" width="22" x="825" y="590" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-35" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="4" vertex="1">
+          <mxGeometry height="22" width="22" x="1019.4285714285711" y="1284.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-357" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#FFFFFF;fillColor=#17506a;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Sample fresh m&lt;/b&gt;&lt;br&gt;crypto.getRandomValues(new Uint8Array(32))&lt;br&gt;32 cryptographically strong random bytes&lt;br&gt;ek_B = Bob&#39;s public_encaps&lt;br&gt;(K, r) = SHA3-512(m ∥ SHA3-256(ek_B))" vertex="1">
-          <mxGeometry height="116" width="400" x="12" y="646" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-36" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#FFFFFF;fillColor=#17506a;strokeColor=#17506a;strokeWidth=1.25;" value="&lt;b&gt;Sample fresh m&lt;/b&gt;&lt;br&gt;crypto.getRandomValues(new Uint8Array(32))&lt;br&gt;32 cryptographically strong random bytes&lt;br&gt;ek_B = Bob&#39;s public_encaps&lt;br&gt;(K, r) = SHA3-512(m ∥ SHA3-256(ek_B))" vertex="1">
+          <mxGeometry height="116" width="400" x="206.4285714285711" y="1340.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-358" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#173543;fillColor=#EAF4FA;strokeColor=#6C9EB7;strokeWidth=1.25;" value="&lt;b&gt;Construct the ML-KEM ciphertext&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; is a vector of polynomials. &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; is one polynomial.&lt;br&gt;Sample y, e&lt;sub&gt;1&lt;/sub&gt;, and e&lt;sub&gt;2&lt;/sub&gt; from r. Encode m as &amp;mu;.&lt;br&gt;&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = A&lt;sup&gt;T&lt;/sup&gt;y + e&lt;sub&gt;1&lt;/sub&gt;&lt;br&gt;&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = t&lt;sup&gt;T&lt;/sup&gt;y + e&lt;sub&gt;2&lt;/sub&gt; + &amp;mu;" vertex="1">
-          <mxGeometry height="116" width="400" x="12" y="774" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-37" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#f1f7fb;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Construct the ML-KEM ciphertext&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; is a vector of polynomials. &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; is one polynomial.&lt;br&gt;Sample y, e&lt;sub&gt;1&lt;/sub&gt;, and e&lt;sub&gt;2&lt;/sub&gt; from r. Encode m as &amp;mu;.&lt;br&gt;&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = A&lt;sup&gt;T&lt;/sup&gt;y + e&lt;sub&gt;1&lt;/sub&gt;&lt;br&gt;&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = t&lt;sup&gt;T&lt;/sup&gt;y + e&lt;sub&gt;2&lt;/sub&gt; + &amp;mu;" vertex="1">
+          <mxGeometry height="116" width="400" x="206.4285714285711" y="1468.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-359" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#173543;fillColor=#EAF4FA;strokeColor=#6C9EB7;strokeWidth=1.25;" value="&lt;b&gt;Encrypt with AES-256-GCM&lt;/b&gt;&lt;br&gt;Compress &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; into kem.&lt;br&gt;Encrypt text with K and a fresh 12-byte nonce.&lt;br&gt;compose envelope &quot;encrypted_message&quot;&lt;br&gt;Nonce · ciphertext · 16-byte tamper tag" vertex="1">
-          <mxGeometry height="116" width="400" x="12" y="902" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-38" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#f1f7fb;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Encrypt with AES-256-GCM&lt;/b&gt;&lt;br&gt;Compress &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; into kem.&lt;br&gt;Encrypt text with K and a fresh 12-byte nonce.&lt;br&gt;compose envelope &quot;encrypted_message&quot;&lt;br&gt;Nonce · ciphertext · 16-byte tamper tag" vertex="1">
+          <mxGeometry height="116" width="400" x="206.4285714285711" y="1596.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-360" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="284" y="1032" />
-              <mxPoint x="284" y="1052" />
-            </Array>
-            <mxPoint x="212" y="1032" as="sourcePoint" />
-            <mxPoint x="212" y="1052" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-361" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="5" vertex="1">
-          <mxGeometry height="22" width="22" x="201" y="1021" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-362" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#193A3D;fillColor=#E7F3F1;strokeColor=#70A6A5;strokeWidth=1.25;" value="&lt;b&gt;Sign the encrypted envelope with ML-DSA&lt;/b&gt;&lt;br&gt;Compute the digest μ via SHAKE256.&lt;br&gt;Expand a fresh signing mask y.&amp;nbsp;&lt;div&gt;Compute w = Ay&amp;nbsp;&lt;span style=&quot;color: rgb(0, 0, 0); background-color: transparent;&quot;&gt;→ &lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(25, 37, 43), rgb(198, 209, 214));&quot;&gt;w&lt;/span&gt;&lt;sub style=&quot;background-color: transparent; color: light-dark(rgb(25, 37, 43), rgb(198, 209, 214));&quot;&gt;1&lt;/sub&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(25, 37, 43), rgb(198, 209, 214));&quot;&gt; = HighBits(w)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;c̃ = SHAKE256(μ ∥ Encode(w&lt;sub&gt;1&lt;/sub&gt;))&lt;br&gt;c = SampleInBall(c̃)&amp;nbsp;&lt;span style=&quot;color: rgb(0, 0, 0); background-color: transparent;&quot;&gt;→ &lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(25, 37, 43), rgb(198, 209, 214));&quot;&gt;z = y + cs&lt;/span&gt;&lt;sub style=&quot;background-color: transparent; color: light-dark(rgb(25, 37, 43), rgb(198, 209, 214));&quot;&gt;1&lt;/sub&gt;&lt;/div&gt;&lt;div&gt;MakeHint produces h so Bob can recover w&lt;sub&gt;1&lt;/sub&gt;.&lt;br&gt;&lt;b&gt;signature_sigma&lt;/b&gt; = (c̃, z, h)&lt;/div&gt;" vertex="1">
-          <mxGeometry height="180" width="400" x="1126" y="114" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-363" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-39" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1398" y="309" />
-              <mxPoint x="1398" y="329" />
+              <mxPoint x="478.4285714285711" y="1726.428571428571" />
+              <mxPoint x="478.4285714285711" y="1746.428571428571" />
             </Array>
-            <mxPoint x="1326" y="309" as="sourcePoint" />
-            <mxPoint x="1326" y="329" as="targetPoint" />
+            <mxPoint x="406.4285714285711" y="1726.428571428571" as="sourcePoint" />
+            <mxPoint x="406.4285714285711" y="1746.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-364" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="6" vertex="1">
-          <mxGeometry height="22" width="22" x="1315" y="298" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-40" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="5" vertex="1">
+          <mxGeometry height="22" width="22" x="395.4285714285711" y="1715.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-365" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=7;fontFamily=Arial;fontSize=15;fontColor=#472714;fillColor=#FBE6D4;strokeColor=#B96735;strokeWidth=1.25;" value="&lt;div&gt;&lt;b&gt;Stage &amp;lt;message_epoch&amp;gt;.qcord&lt;/b&gt;&lt;/div&gt;&lt;div&gt;Filename uses draft creation time in Unix ms.&lt;/div&gt;" vertex="1">
-          <mxGeometry height="56" width="400" x="1126" y="348" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-41" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#edf6f1;strokeColor=#388061;strokeWidth=1.25;" value="&lt;b&gt;Sign the encrypted envelope with ML-DSA&lt;/b&gt;&lt;br&gt;Compute the digest μ via SHAKE256.&lt;br&gt;Expand a fresh signing mask y.&amp;nbsp;&lt;div&gt;Compute w = Ay&amp;nbsp;&lt;span&gt;→ &lt;/span&gt;&lt;span&gt;w&lt;/span&gt;&lt;sub&gt;1&lt;/sub&gt;&lt;span&gt; = HighBits(w)&lt;/span&gt;&lt;/div&gt;&lt;div&gt;c̃ = SHAKE256(μ ∥ Encode(w&lt;sub&gt;1&lt;/sub&gt;))&lt;br&gt;c = SampleInBall(c̃)&amp;nbsp;&lt;span&gt;→ &lt;/span&gt;&lt;span&gt;z = y + cs&lt;/span&gt;&lt;sub&gt;1&lt;/sub&gt;&lt;/div&gt;&lt;div&gt;MakeHint produces h so Bob can recover w&lt;sub&gt;1&lt;/sub&gt;.&lt;br&gt;&lt;b&gt;signature_sigma&lt;/b&gt; = (c̃, z, h)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="180" width="400" x="1320.428571428571" y="808.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-366" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#829AA8;dashed=1;dashPattern=4 4;" value="" vertex="1">
-          <mxGeometry height="94" width="424" x="1114" y="414" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-367" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;Optional · save_receipts is on&lt;/b&gt;" vertex="1">
-          <mxGeometry height="24" width="360" x="1146" y="420" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-368" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=7;fontFamily=Arial;fontSize=15;fontColor=#233943;fillColor=#F2F6F8;strokeColor=#96AFBC;strokeWidth=1.25;" value="Save message_epoch and k locally to&amp;nbsp;&lt;div&gt;preserve Alice&#39;s texts and conversation thread&lt;/div&gt;" vertex="1">
-          <mxGeometry height="56" width="400" x="1126" y="446" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-369" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1326" y="540" as="sourcePoint" />
-            <mxPoint x="1638" y="540" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-370" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Upload .qcord to Discord servers" vertex="1">
-          <mxGeometry height="23" width="274" x="1345" y="513" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-371" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="7" vertex="1">
-          <mxGeometry height="22" width="22" x="1315" y="529" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-372" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#472714;fillColor=#FBE6D4;strokeColor=#B96735;strokeWidth=1.25;" value="&lt;b&gt;Final parameter fields in .qcord attachment&lt;/b&gt;&lt;br&gt;version · kem (&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;)&lt;br&gt;encrypted_message (nonce, ciphertext, tamper tag)&lt;br&gt;signature_sigma (&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;h&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;)" vertex="1">
-          <mxGeometry height="104" width="400" x="1438" y="560" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-373" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1638" y="699" as="sourcePoint" />
-            <mxPoint x="1950" y="699" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-374" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="Discord serves the .qcord file to Bob" vertex="1">
-          <mxGeometry height="23" width="274" x="1657" y="672" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-375" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="8" vertex="1">
-          <mxGeometry height="22" width="22" x="1627" y="688" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-376" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#173543;fillColor=#EAF4FA;strokeColor=#6C9EB7;strokeWidth=1.25;" value="&lt;b&gt;Open the .qcord file&lt;/b&gt;&lt;br&gt;Recover K from &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; with private_decaps.&lt;br&gt;Use the nonce and K to decrypt the ciphertext.&lt;br&gt;Verify the AES-GCM tamper tag." vertex="1">
-          <mxGeometry height="104" width="400" x="1750" y="716" as="geometry" />
-        </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-377" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-42" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="2022" y="833" />
-              <mxPoint x="2022" y="853" />
+              <mxPoint x="1592.428571428571" y="1003.4285714285711" />
+              <mxPoint x="1592.428571428571" y="1023.4285714285711" />
             </Array>
-            <mxPoint x="1950" y="833" as="sourcePoint" />
-            <mxPoint x="1950" y="853" as="targetPoint" />
+            <mxPoint x="1520.428571428571" y="1003.4285714285711" as="sourcePoint" />
+            <mxPoint x="1520.428571428571" y="1023.4285714285711" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-378" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="9" vertex="1">
-          <mxGeometry height="22" width="22" x="1939" y="822" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-43" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="6" vertex="1">
+          <mxGeometry height="22" width="22" x="1509.428571428571" y="992.4285714285711" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-379" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#829AA8;dashed=1;dashPattern=4 4;" value="" vertex="1">
-          <mxGeometry height="264" width="432" x="1734" y="870" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-44" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=7;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#fbf0e8;strokeColor=#b45622;strokeWidth=1.25;" value="&lt;div&gt;&lt;b&gt;Stage &amp;lt;message_epoch&amp;gt;.qcord&lt;/b&gt;&lt;/div&gt;&lt;div&gt;Filename uses draft creation time in Unix ms.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="56" width="400" x="1320.428571428571" y="1042.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-380" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#14262d;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;auto_verify or Check Signature Challenge&lt;/b&gt;" vertex="1">
-          <mxGeometry height="24" width="400" x="1750" y="878" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-45" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#718194;dashed=1;dashPattern=4 4;" value="" vertex="1">
+          <mxGeometry height="94" width="424" x="1308.428571428571" y="1108.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-381" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Arial;fontSize=15;fontColor=#193A3D;fillColor=#E7F3F1;strokeColor=#70A6A5;strokeWidth=1.25;" value="&lt;b&gt;Verify signature_sigma&lt;/b&gt;&lt;br&gt;Use Alice&#39;s public_signature key to decode and&lt;br&gt;expand polynomial challenge seed &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; to c.&lt;br&gt;Use the response &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and hints &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;h&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; to reconstruct w&lt;sub&gt;1&lt;/sub&gt;′.&lt;br&gt;w&lt;sub&gt;1&lt;/sub&gt;′ = UseHint(h, Az − c·t&lt;sub&gt;1&lt;/sub&gt;·2&lt;sup&gt;d&lt;/sup&gt;)&lt;br&gt;Hash the ML-DSA digest μ with encoded w&lt;sub&gt;1&lt;/sub&gt;′.&lt;br&gt;Accept if &lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = H(μ ∥ Encode(w&lt;sub&gt;1&lt;/sub&gt;′)) if ‖&lt;font face=&quot;Georgia&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;‖&lt;sub&gt;∞&lt;/sub&gt; &amp;lt; γ&lt;sub&gt;1&lt;/sub&gt; − β." vertex="1">
-          <mxGeometry height="180" width="400" x="1750" y="904" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-46" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;Optional · save_receipts is on&lt;/b&gt;" vertex="1">
+          <mxGeometry height="24" width="360" x="1340.428571428571" y="1114.428571428571" as="geometry" />
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-382" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#17506a;strokeWidth=1.5;endArrow=block;endFill=1;">
+        <mxCell id="VonBe0m--R3_itIEC3DM-47" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=7;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#f5f8fb;strokeColor=#bccbd7;strokeWidth=1.25;" value="Save message_epoch and k locally to&amp;nbsp;&lt;div&gt;preserve Alice&#39;s texts and conversation thread&lt;/div&gt;" vertex="1">
+          <mxGeometry height="56" width="400" x="1320.428571428571" y="1140.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-48" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1520.428571428571" y="1234.428571428571" as="sourcePoint" />
+            <mxPoint x="1832.428571428571" y="1234.428571428571" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-49" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Upload .qcord to Discord servers" vertex="1">
+          <mxGeometry height="23" width="274" x="1539.428571428571" y="1207.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-50" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="7" vertex="1">
+          <mxGeometry height="22" width="22" x="1509.428571428571" y="1223.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-51" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#fbf0e8;strokeColor=#b45622;strokeWidth=1.25;" value="&lt;b&gt;Final parameter fields in .qcord attachment&lt;/b&gt;&lt;br&gt;version · kem (&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;)&lt;br&gt;encrypted_message (nonce, ciphertext, tamper tag)&lt;br&gt;signature_sigma (&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;, &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;h&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;)" vertex="1">
+          <mxGeometry height="104" width="400" x="1632.428571428571" y="1254.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-52" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1832.428571428571" y="1393.428571428571" as="sourcePoint" />
+            <mxPoint x="2144.428571428571" y="1393.428571428571" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-53" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="Discord serves the .qcord file to Bob" vertex="1">
+          <mxGeometry height="23" width="274" x="1851.428571428571" y="1366.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-54" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="8" vertex="1">
+          <mxGeometry height="22" width="22" x="1821.428571428571" y="1382.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-55" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#f1f7fb;strokeColor=#21658c;strokeWidth=1.25;" value="&lt;b&gt;Open the .qcord file&lt;/b&gt;&lt;br&gt;Recover K from &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;u&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;v&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; with private_decaps.&lt;br&gt;Use the nonce and K to decrypt the ciphertext.&lt;br&gt;Verify the AES-GCM tamper tag." vertex="1">
+          <mxGeometry height="104" width="400" x="1944.428571428571" y="1410.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-56" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="2022" y="1098" />
-              <mxPoint x="2022" y="1118" />
+              <mxPoint x="2216.428571428571" y="1527.428571428571" />
+              <mxPoint x="2216.428571428571" y="1547.428571428571" />
             </Array>
-            <mxPoint x="1950" y="1098" as="sourcePoint" />
-            <mxPoint x="1950" y="1118" as="targetPoint" />
+            <mxPoint x="2144.428571428571" y="1527.428571428571" as="sourcePoint" />
+            <mxPoint x="2144.428571428571" y="1547.428571428571" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="FJvs8wySCay1rzCRFnpf-383" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#17506a;strokeColor=none;fontColor=#ffffff;fontFamily=Arial;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="10" vertex="1">
-          <mxGeometry height="22" width="22" x="1939" y="1087" as="geometry" />
+        <mxCell id="VonBe0m--R3_itIEC3DM-57" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="9" vertex="1">
+          <mxGeometry height="22" width="22" x="2133.428571428571" y="1516.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-58" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;fillColor=none;strokeColor=#718194;dashed=1;dashPattern=4 4;" value="" vertex="1">
+          <mxGeometry height="264" width="432" x="1928.428571428571" y="1564.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-59" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#ffffff;strokeColor=none;" value="&lt;b&gt;auto_verify or Check Signature Challenge&lt;/b&gt;" vertex="1">
+          <mxGeometry height="24" width="400" x="1944.428571428571" y="1572.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-60" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=16;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;spacing=10;fontFamily=Inter;fontSize=15;fontColor=#243447;fillColor=#edf6f1;strokeColor=#388061;strokeWidth=1.25;" value="&lt;b&gt;Verify signature_sigma&lt;/b&gt;&lt;br&gt;Use Alice&#39;s public_signature key to decode and&lt;br&gt;expand polynomial challenge seed &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; to c.&lt;br&gt;Use the response &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; and hints &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;h&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; to reconstruct w&lt;sub&gt;1&lt;/sub&gt;′.&lt;br&gt;w&lt;sub&gt;1&lt;/sub&gt;′ = UseHint(h, Az − c·t&lt;sub&gt;1&lt;/sub&gt;·2&lt;sup&gt;d&lt;/sup&gt;)&lt;br&gt;Hash the ML-DSA digest μ with encoded w&lt;sub&gt;1&lt;/sub&gt;′.&lt;br&gt;Accept if &lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;c̃&lt;/i&gt;&lt;/b&gt;&lt;/font&gt; = H(μ ∥ Encode(w&lt;sub&gt;1&lt;/sub&gt;′)) if ‖&lt;font face=&quot;Inter&quot;&gt;&lt;b&gt;&lt;i&gt;z&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;‖&lt;sub&gt;∞&lt;/sub&gt; &amp;lt; γ&lt;sub&gt;1&lt;/sub&gt; − β." vertex="1">
+          <mxGeometry height="180" width="400" x="1944.428571428571" y="1598.428571428571" as="geometry" />
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-61" edge="1" parent="1" style="html=1;rounded=0;strokeColor=#21658c;strokeWidth=1.5;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2216.428571428571" y="1792.428571428571" />
+              <mxPoint x="2216.428571428571" y="1812.428571428571" />
+            </Array>
+            <mxPoint x="2144.428571428571" y="1792.428571428571" as="sourcePoint" />
+            <mxPoint x="2144.428571428571" y="1812.428571428571" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="VonBe0m--R3_itIEC3DM-62" parent="1" style="ellipse;aspect=fixed;html=1;fillColor=#21658c;strokeColor=none;fontColor=#ffffff;fontFamily=Inter;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" value="10" vertex="1">
+          <mxGeometry height="22" width="22" x="2133.428571428571" y="1781.428571428571" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
