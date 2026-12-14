@@ -1,6 +1,7 @@
 node_modules/
 .npm/
 .tools/
+/venv/
 *.config.json
 !schemas/*.config.json
 *.log

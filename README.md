@@ -6,8 +6,9 @@
 Bring Post-Quantum Cryptography to Discord with Qcord! A [BetterDiscord](https://betterdiscord.app/) extension  for encrypted one-to-one messages. Built on NIST post-quantum standards, Qcord uses ML-KEM to establish shared secrets, AES-256-GCM to encrypt message text, and ML-DSA to sign the encrypted envelope. Qcord makes ongoing chats seamless and saves contacts and key pairings locally.
 
 <p align="center">
-  <img src="demo/Qcord%20Sequence%20Diagram%20v3_horizontal.drawio.png" alt="Horizontal Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification">
+  <img src="demo/Demo.gif" alt="Horizontal Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification">
 </p>
+
 
 ## Setup
 
@@ -20,8 +21,8 @@ cd qcord
 node --version
 npm ci --ignore-scripts
 py --version
-py -m venv .tools/benchmark-venv
-.\.tools\benchmark-venv\Scripts\python.exe -m pip install -r requirements.txt
+py -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ## Build, preview, and test
@@ -41,19 +42,13 @@ Run `npm run preview:ui` and open the printed URL to try Qcord with disposable k
 
 ## Reproduce the paper results
 
-Run the benchmark from the repository root to regenerate the HTML report and both figures. The harness searches for installed browsers, starting with Microsoft Edge on Windows. To choose a specific browser, set `QCORD_BROWSER` to its executable path. Use a browser that supports ML-DSA key generation through Web Crypto to reproduce those comparison points.
+From the repository root, run the benchmark with the Python environment created in Setup.
 
 ```powershell
-git rev-parse HEAD
-.\.tools\benchmark-venv\Scripts\python.exe run_benchmark.py --browser-timing --plots
+.\venv\Scripts\python.exe run_benchmark.py --browser-timing --plots
 ```
 
-Open `benchmark/results.html` to see the comparison tables and host information. The command also writes `benchmark/results-post-quantum-timings.png` and `benchmark/results-attachment-sizes.png`.
-
-- **Attachment sizes.** The harness encrypts and signs 5,120 lowercase `a` characters (5 KiB of UTF-8) for all nine ML-KEM and ML-DSA combinations. The packed payload should range from 8,336 to 11,343 bytes. The default ML-KEM-768 and ML-DSA-65 combination should produce a 9,552-byte upload including the seven-byte header.
-- **Timings.** The harness warms up each workload, times 12 batches by default, divides each batch time by its call count, and reports the median time per operation. ML-DSA signing and verification use a fixed 1 KiB message. AES-256-GCM encryption and decryption use a fixed 5 KiB message. The report compares Qcord’s Node.js measurements with the checked-in PQShield Zoo snapshot and Chromium Web Crypto where available. To check a reported ratio, divide the Qcord median by the paired reference median using the same units. The paper’s Qcord timings were measured on Windows with an Intel Core Ultra 7 265HX. Expect timings to vary with hardware, runtime versions, and system load.
-
-[Benchmark guide](benchmark/README.md)
+Open `benchmark/results.html` to view the results. The timing and attachment-size PNGs are saved in the same folder. See the [benchmark guide](benchmark/README.md) for measurement details.
 
 ## AI acknowledgment
 
@@ -117,6 +112,11 @@ The draft visualizer shows a JSON representation like the example below.
 ```
 
 [Example sender config](schemas/example.qcord.config.json) · [Example recipient config](schemas/example.recipient.config.json)
+
+<p align="center">
+  <img src="demo/Qcord%20Sequence%20Diagram%20v3_horizontal.drawio.png" alt="Horizontal Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification">
+</p>
+
 
 ## Parameter sets
 
