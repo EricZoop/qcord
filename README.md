@@ -1,6 +1,6 @@
 ﻿<h1 style="display: flex; align-items: center; gap: 10px;">
   <img src="demo/qcord-icon.svg" alt="" height="32">
-  Qcord v3.0.0
+  Qcord
 </h1>
 
 Bring Post-Quantum Cryptography to Discord with Qcord! A [BetterDiscord](https://betterdiscord.app/) extension  for encrypted one-to-one messages. Built on NIST post-quantum standards, Qcord uses ML-KEM to establish shared secrets, AES-256-GCM to encrypt message text, and ML-DSA to sign the encrypted envelope. Qcord makes ongoing chats seamless and saves contacts and key pairings locally.
@@ -112,6 +112,8 @@ The draft visualizer shows a JSON representation like the example below.
 ```
 
 [Example sender config](schemas/example.qcord.config.json) · [Example recipient config](schemas/example.recipient.config.json)
+
+## Sequence Diagram
 
 <p align="center">
   <img src="demo/Qcord%20Sequence%20Diagram%20v3_horizontal.drawio.png" alt="Horizontal Qcord sequence diagram for key exchange, encryption, signing, delivery, and verification">
